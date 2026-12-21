@@ -1,6 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useMBTITest } from "@/hooks/useMBTITest";
 import ProgressBar from "@/components/ProgressBar";
@@ -17,6 +17,8 @@ export default function TestClient({ inviteFrom, inviteName }: TestClientProps) 
   const router = useRouter();
   const [error, setError] = useState("");
   const [showQuickCompare, setShowQuickCompare] = useState(false);
+  const startedRef = useRef(false);
+  const completedRef = useRef(false);
 
   const {
     currentQuestion,
@@ -33,11 +35,26 @@ export default function TestClient({ inviteFrom, inviteName }: TestClientProps) 
   } = useMBTITest();
 
   const handleNext = (answerValue?: number) => {
+    if (currentQuestion === 0 && !startedRef.current) {
+      startedRef.current = true;
+      (window as any).gtag?.("event", "test_started", {
+        test_id: "mbti",
+        questions_count: totalQuestions,
+      });
+    }
     if (isLastQuestion) {
       const result = calculateResults(answerValue);
       if (!result) {
         setError("모든 문항에 답변해주세요.");
         return;
+      }
+      if (!completedRef.current) {
+        completedRef.current = true;
+        (window as any).gtag?.("event", "test_completed", {
+          test_id: "mbti",
+          questions_count: totalQuestions,
+          result_type: result.type,
+        });
       }
       try {
         sessionStorage.setItem("mbtiResult", result.type);

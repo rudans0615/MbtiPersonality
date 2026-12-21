@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { zodResponseFormat } from 'openai/helpers/zod';
 import { assertSafeTopic } from './validateTestData.js';
-import { generateJson } from './llmClient.js';
 import {
   saveTestDraft,
   publishTestDraft,
@@ -226,45 +225,6 @@ function formatApprovalPreview(draftId, saved, aiData) {
   );
 }
 
-async function generateThreadsPromoForNewTest(openai, testInfo, results, sampleQuestions = []) {
-  const url = `https://mbtifinder.com/${testInfo.id}`;
-  const sampleText = sampleQuestions
-    .slice(0, 3)
-    .map(
-      (q, i) =>
-        `Q${i + 1}. ${q.text}\n` +
-        (q.options || []).slice(0, 4).map((o, j) => `  ${j + 1}) ${o.text}`).join('\n')
-    )
-    .join('\n\n');
-
-  try {
-    const { data } = await generateJson(openai, {
-      role: 'promo',
-      temperature: 0.92,
-      system: `너는 한국 스레드(Threads)에서 댓글 200개+, 링크 클릭률 5%+ 뽑는 상위 1% 바이럴 그로스 마케터야.
-AI 광고 봇 말투("~한 적 있지?", "알아보자!", "손 들어봐", 해시태그 도배, 이모지 남발)는 절대 쓰지 마라.
-제공된 [실제 테스트 문항]과 [결과 유형명]을 그대로 활용해 진짜 사람이 방금 해보고 올린 것처럼 JSON으로 작성해.
-
-- balancePost: [포맷 1 — A vs B 논쟁형] 실제 문항 1개에서 제일 갈리는 보기 2개를 꺼내 "1) ... 2) ... 너네는 1번임 2번임?" 4~5줄 (URL 넣지 말 것)
-- storyPost: [포맷 2 — 1인칭 결과 인증형] "방금 이거 해보다가 N번 문항에서 멈춤... 결과 'OOO' 나왔는데 나만 이럼?" 4~5줄 (실제 결과 유형명 언급, URL 넣지 말 것)
-- firstComment: 첫 댓글에 붙일 호기심/비교 유도 1줄 + ${url}
-- reelsHook: 3초 안에 스크롤 멈추는 릴스 첫 문장 (22자 이내)
-JSON만 출력: { "balancePost": "...", "storyPost": "...", "firstComment": "...", "reelsHook": "..." }`,
-      user: `테스트 제목: ${testInfo.title}\n설명: ${testInfo.description}\n결과 유형: ${results
-        .map((r) => r.title)
-        .join(', ')}${sampleText ? `\n\n[실제 테스트 문항]\n${sampleText}` : ''}`,
-    });
-    return data;
-  } catch {
-    return {
-      balancePost: `방금 ${testInfo.title} 해봤는데 결과가 너무 내 얘기라 소름 돋음.\n주변 애들한테도 돌렸더니 다들 찔린대ㅋㅋ\n너네는 뭐 나오는지 댓글에 써봐`,
-      storyPost: `${testInfo.title} 해봤더니 '${results[0]?.title || '의외의 유형'}' 뜸... 나만 이럼?`,
-      firstComment: `1분 컷이라 심심할 때 해보셈 ${url}`,
-      reelsHook: `${testInfo.title}, 진짜 소름 돋는 결과`,
-    };
-  }
-}
-
 export async function generateViralTest(openai, bot, chatId, { topic, targetAudience, tone }) {
   try {
     const safeTopic = assertSafeTopic(topic);
@@ -416,13 +376,6 @@ export async function handleTestDraftCallback(bot, openai, query, generateBridge
       delete pendingTestDrafts[draftId];
       savePendingDrafts(pendingTestDrafts);
 
-      const promo = await generateThreadsPromoForNewTest(
-        openai,
-        draft,
-        draft.results || [],
-        draft.sampleQuestions || []
-      );
-
       await bot.sendMessage(
         chatId,
         `🎉 [신규 테스트 라이브 발행 완료]\n` +
@@ -430,10 +383,6 @@ export async function handleTestDraftCallback(bot, openai, query, generateBridge
           `📌 제목: ${pub.title}\n` +
           `🔗 라이브 URL: https://mbtifinder.com/${pub.testId}\n` +
           `(홈페이지 최대 60초, 사이트맵 최대 1시간 내 자동 반영)\n\n` +
-          `🔥 [스레드 포맷 1 — A vs B 논쟁형]\n${promo.balancePost || promo.threadsPost}\n\n` +
-          `🔥 [스레드 포맷 2 — 1인칭 결과 인증형]\n${promo.storyPost || ''}\n\n` +
-          `💬 [스레드 첫 댓글]\n${promo.firstComment || `링크 여기 👉 https://mbtifinder.com/${pub.testId}`}\n\n` +
-          `🎬 [릴스/스토리 3초 훅]\n"${promo.reelsHook}"\n\n` +
           `📸 [OG 홍보 이미지]\n` +
           `• 스토리(9:16): https://mbtifinder.com/api/og?testId=${pub.testId}&type=story\n` +
           `• 피드(1:1): https://mbtifinder.com/api/og?testId=${pub.testId}&type=feed\n` +
@@ -451,6 +400,9 @@ export async function handleTestDraftCallback(bot, openai, query, generateBridge
           },
         }
       );
+
+      const { sendGrowthPackage } = await import('./growthTeam.js');
+      await sendGrowthPackage(bot, openai, chatId, `/${pub.testId}`, { sourceLabel: '신규 테스트 런칭' });
     } catch (err) {
       console.error('[test_approve error]', err);
       await bot.sendMessage(chatId, `❌ 라이브 발행 실패: ${err.message}`);

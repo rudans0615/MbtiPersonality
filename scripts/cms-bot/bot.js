@@ -21,6 +21,11 @@ import {
   handleTestDraftCallback,
   sendPendingTestDrafts,
 } from './testGeneratorAgent.js';
+import {
+  handleGrowthCallback,
+  handlePerfCommand,
+  sendGrowthLeaderboard,
+} from './growthTeam.js';
 import { listExistingTests } from './developerAgent.js';
 
 dotenv.config();
@@ -57,7 +62,9 @@ bot.setMyCommands([
   { command: 'newblog', description: '고품질 브릿지 칼럼 초안 작성 (승인 후 발행)' },
   { command: 'blogqueue', description: '남은 브릿지 칼럼 주제 큐 및 스케줄 확인' },
   { command: 'ga4', description: 'GA4 방문자·인기페이지·완료율 리포트 조회 (예: /ga4 또는 /ga4 30)' },
-  { command: 'promo', description: 'GA4 인기 페이지 기반 스레드·릴스 홍보글 생성 (예: /promo 또는 /promo /teto-egen)' },
+  { command: 'promo', description: 'Growth Team 스레드 캠페인 (전략가→카피 3인→패널 5인→에디터)' },
+  { command: 'perf', description: '스레드 성과 입력 (예: /perf g1a2b3 a 12000 340 85 12)' },
+  { command: 'growth', description: '스레드 캠페인 성과 리더보드' },
   { command: 'market', description: '마케팅 에이전시 파이프라인 가동 (예: /market hogu)' },
 ]);
 
@@ -198,6 +205,7 @@ bot.on('callback_query', async (query) => {
   }
 
   const data = query.data || '';
+  if (await handleGrowthCallback(bot, query, openai)) return;
   if (await handleTestDraftCallback(bot, openai, query, generateBridgeBlogDraft)) return;
   if (await handleBridgeBlogCallback(bot, openai, query)) return;
   if (await handleGA4Callback(bot, openai, query, generateBridgeBlogDraft)) return;
@@ -348,11 +356,23 @@ bot.onText(/\/(ga4)(?:\s+(\d+))?/, async (msg, match) => {
   await sendGA4Report(bot, openai, msg.chat.id, days);
 });
 
-// /promo 명령어 핸들러 (스레드·릴스 홍보 패키지 즉시 생성)
+// /promo 명령어 핸들러 (Growth Team v3 스레드 캠페인)
 bot.onText(/\/(promo)(?:\s+(.+))?/, async (msg, match) => {
   if (!isAuthorized(msg.chat.id)) return;
   const targetPath = match[2] ? match[2].trim() : null;
   await sendThreadsPromoForPath(bot, openai, msg.chat.id, targetPath);
+});
+
+// /perf 명령어 핸들러 (스레드 24시간 성과 입력)
+bot.onText(/\/perf(?:\s+(.+))?/, async (msg, match) => {
+  if (!isAuthorized(msg.chat.id)) return;
+  await handlePerfCommand(bot, msg.chat.id, match[1] || '');
+});
+
+// /growth 명령어 핸들러 (스레드 캠페인 성과 리더보드)
+bot.onText(/\/growth\b/, async (msg) => {
+  if (!isAuthorized(msg.chat.id)) return;
+  await sendGrowthLeaderboard(bot, msg.chat.id);
 });
 
 scheduleTwiceWeeklyBridgeBlog(bot, openai);

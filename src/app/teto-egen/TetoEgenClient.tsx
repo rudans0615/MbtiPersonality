@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTetoEgenTest } from "@/hooks/useTetoEgenTest";
 import { useAnswerTransition } from "@/hooks/useAnswerTransition";
 import ProgressBar from "@/components/ProgressBar";
@@ -26,16 +26,32 @@ export default function TetoEgenClient() {
 
   const { pending, advance } = useAnswerTransition(currentQuestion.id);
   const [error, setError] = useState("");
+  const startedRef = useRef(false);
+  const completedRef = useRef(false);
   const answers = getAnswersForQuestion(currentQuestion.id);
   const progressPct = Math.round(((currentQuestionIndex + 1) / totalQuestions) * 100);
 
   const pickAnswer = (value: number | string) => {
     if (pending) return;
+    if (currentQuestionIndex === 0 && !startedRef.current) {
+      startedRef.current = true;
+      (window as any).gtag?.("event", "test_started", {
+        test_id: "teto-egen",
+        questions_count: totalQuestions,
+      });
+    }
     handleAnswerSelect(value);
     advance(() => {
       try {
         const result = goToNext(value);
         if (result === "COMPLETE") {
+          if (!completedRef.current) {
+            completedRef.current = true;
+            (window as any).gtag?.("event", "test_completed", {
+              test_id: "teto-egen",
+              questions_count: totalQuestions,
+            });
+          }
           router.push("/teto-egen/results");
         } else if (typeof window !== "undefined") {
           window.scrollTo({ top: 0, behavior: "smooth" });

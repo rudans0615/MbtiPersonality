@@ -11,5 +11,6 @@ vite.config.ts.*
 scripts/cms-bot/ga4-service-account.json
 scripts/cms-bot/.pending-blog-drafts.json
 scripts/cms-bot/.pending-test-drafts.json
+scripts/cms-bot/.promo-ledger.json
 scripts/cms-bot/.used-bridge-topics.json
 artifacts/backup/

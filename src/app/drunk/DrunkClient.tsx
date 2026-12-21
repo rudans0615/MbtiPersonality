@@ -1,5 +1,5 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -31,11 +31,20 @@ export default function DrunkClient({ availableTests = [] }: { availableTests?: 
   } = useDrunkTest();
 
   const { pending, advance } = useAnswerTransition(currentQuestion.id);
+  const startedRef = useRef(false);
+  const doneRef = useRef(false);
   const currentAnswer = getCurrentAnswer();
   const progressPct = Math.round(progress);
 
   const pickOption = (score: number) => {
     if (pending) return;
+    if (currentQuestionIndex === 0 && !startedRef.current) {
+      startedRef.current = true;
+      (window as any).gtag?.("event", "test_started", {
+        test_id: "drunk",
+        questions_count: totalQuestions,
+      });
+    }
     selectAnswer(score);
     advance(() => {
       nextQuestion();
@@ -43,6 +52,22 @@ export default function DrunkClient({ availableTests = [] }: { availableTests?: 
         window.scrollTo({ top: 0, behavior: "smooth" });
       }
     });
+  };
+
+  useEffect(() => {
+    if (isCompleted && !doneRef.current) {
+      doneRef.current = true;
+      (window as any).gtag?.("event", "test_completed", {
+        test_id: "drunk",
+        questions_count: totalQuestions,
+      });
+    }
+  }, [isCompleted, totalQuestions]);
+
+  const handleRestart = () => {
+    startedRef.current = false;
+    doneRef.current = false;
+    restart();
   };
 
   useEffect(() => {
@@ -144,7 +169,7 @@ export default function DrunkClient({ availableTests = [] }: { availableTests?: 
 
                 <div className="flex flex-col sm:flex-row gap-3 pt-4">
                   <Button
-                    onClick={restart}
+                    onClick={handleRestart}
                     className="flex-1 bg-gradient-to-r from-amber-500 to-rose-500 hover:opacity-95 text-white py-6 text-base font-bold rounded-2xl"
                   >
                     <RotateCcw size={18} className="mr-2" /> 다시 테스트하기

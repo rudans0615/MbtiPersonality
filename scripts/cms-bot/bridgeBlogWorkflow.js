@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createClient } from '@supabase/supabase-js';
 import { injectBlogPost } from './blogAgent.js';
-import { generateJson, generateText } from './llmClient.js';
+import { generateJson } from './llmClient.js';
 import {
   pickBestTopicByGA4,
   getRemainingBridgeTopics,
@@ -150,47 +150,6 @@ async function runCriticAgent(openai, draftData, topicItem) {
     role: 'critic',
     temperature: 0.3,
   });
-}
-
-export async function generateThreadsPromo(openai, postTitle, postExcerpt, postId, postContent = '') {
-  const url = `https://mbtifinder.com/blog/${postId}`;
-  const h2s = extractH2Headings(postContent).join(' / ');
-  const linkedTests = [...String(postContent || '').matchAll(/href=["'](\/[a-zA-Z0-9-]+)["']/g)]
-    .map((m) => m[1])
-    .filter((h) => !['/blog', '/about', '/contact'].includes(h));
-  const relatedTestUrl = linkedTests[0] ? `https://mbtifinder.com${linkedTests[0]}` : '';
-
-  const { text } = await generateText(openai, {
-    role: 'promo',
-    temperature: 0.92,
-    system: `너는 한국 스레드(Threads)에서 댓글 200개+, 링크 클릭률 5%+ 뽑는 상위 1% 바이럴 그로스 마케터야.
-AI가 남의 글 요약하듯 쓰는 정보 계정이 아니라, 실제 한국 2030 사람이 툭 던져서 논쟁·공감·클릭을 폭발시키는 문구 3종을 작성해.
-
-[상위 1% 스레드 4대 법칙 — 위반 시 실패]
-1. **본문에서 결론을 다 풀지 마라 (Open Loop):** 본문에 정답을 다 쓰면 좋아요만 누르고 링크 안 누른다. 해결책·말투·진단 결과는 첫 댓글로 남겨라.
-2. **뻔한 "손 들어봐" 금지:** "너네는 1번임 2번임?", "나만 이럼?", "반박 받음"처럼 댓글을 참을 수 없게 만들어라.
-3. **금지어 전면 차단:** "~한 적 있지?", "~를 알아보자!", "~는 필수야", "궁금하지?", "'이것' 때문에", "지금 바로 확인해봐!", "#해시태그 도배", 이모지 남발(버전당 0~1개), 상담소 교과서 대사 절대 금지!
-4. **연계 테스트 퍼널 활용:** 연계 테스트 링크가 있으면 포맷 1이나 2에서 테스트를 미끼로 쓰고 2차 댓글에 칼럼 링크를 붙이는 실전 퍼널도 제시하라.
-
-[출력 형식 — 그대로 복붙 가능하게]
-🔥 [포맷 1 — A vs B 밸런스 논쟁형 (댓글 폭발 1위)]
-(글 주제와 맞닿은 현실 상황 1개를 1) vs 2) 선택지로 던지고 "너네는 1번임 2번임?"으로 끝내는 4~5줄)
-↳ 첫 댓글: (본인 선택 + 클릭할 이유 1줄) ${relatedTestUrl || url}${
-      relatedTestUrl ? `\n↳ 2번째 댓글(대댓글): (칼럼의 구체적 해결책 예고 1줄) ${url}` : ''
-    }
-
-🔥 [포맷 2 — 약한 도발·불편한 진실형 (반박+공감 동시 폭발)]
-(흔한 착각을 정면으로 깨는 묵직한 3~4줄, 해결책은 숨길 것)
-↳ 첫 댓글: (구체적 해결/정리 포인트 예고 1줄) ${url}
-
-🔥 [포맷 3 — 1인칭 찔림·경험담형 (클릭률 최강)]
-("방금 이 글 읽다가 3번에서 멈춤..." / "내 얘기 누가 써놨냐..." 식의 1인칭 실화 톤 3~4줄)
-↳ 첫 댓글: (누를 이유 1줄) ${url}`,
-    user: `글 제목: ${postTitle}\n핵심 요약: ${postExcerpt}${h2s ? `\n소제목: ${h2s}` : ''}${
-      relatedTestUrl ? `\n연계 테스트 URL: ${relatedTestUrl}` : ''
-    }\n칼럼 URL: ${url}`,
-  });
-  return text;
 }
 
 function buildManualTopicItem(manualTopic, activeTests) {
@@ -457,11 +416,11 @@ export async function handleBridgeBlogCallback(bot, openai, query) {
       await bot.editMessageReplyMarkup({ inline_keyboard: [] }, { chat_id: chatId, message_id: msgId }).catch(() => {});
       await bot.sendMessage(
         chatId,
-        `🎉 [브릿지 칼럼 발행 완료!]\n\n📌 제목: ${draft.aiData.title}\n🔗 링크: https://mbtifinder.com/blog/${newId}\n(목록 최대 5분, 사이트맵 최대 1시간 내 자동 반영)\n\n이어서 스레드(Threads) 홍보 카피를 생성합니다...`
+        `🎉 [브릿지 칼럼 발행 완료!]\n\n📌 제목: ${draft.aiData.title}\n🔗 링크: https://mbtifinder.com/blog/${newId}\n(목록 최대 5분, 사이트맵 최대 1시간 내 자동 반영)\n\n이어서 Growth Team이 스레드 캠페인을 기획합니다...`
       );
 
-      const promo = await generateThreadsPromo(openai, draft.aiData.title, draft.aiData.excerpt, newId, draft.aiData.content);
-      await bot.sendMessage(chatId, `🧵 [방금 발행한 칼럼 스레드 홍보 복붙용]\n\n${promo}`);
+      const { sendGrowthPackage } = await import('./growthTeam.js');
+      await sendGrowthPackage(bot, openai, chatId, `/blog/${newId}`, { sourceLabel: '신규 칼럼 발행' });
     } catch (err) {
       draft.status = 'pending';
       saveJson(pendingDraftsPath, pendingDrafts);

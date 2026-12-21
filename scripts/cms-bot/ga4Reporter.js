@@ -189,6 +189,93 @@ function formatDiff(curr, prev) {
   return pct >= 0 ? `(+${pct}%)` : `(${pct}%)`;
 }
 
+export async function fetchUtmPerformance(days = 30) {
+  try {
+    const propertyId = process.env.GA4_PROPERTY_ID || DEFAULT_PROPERTY_ID;
+    const accessToken = await getAccessToken();
+    const dateRanges = [{ startDate: `${days}daysAgo`, endDate: 'today' }];
+
+    const [sessionsRes, convRes] = await Promise.all([
+      runGA4Report(propertyId, accessToken, {
+        dateRanges,
+        dimensions: [{ name: 'sessionCampaignName' }, { name: 'sessionManualAdContent' }],
+        metrics: [{ name: 'sessions' }, { name: 'activeUsers' }, { name: 'engagedSessions' }],
+        dimensionFilter: {
+          filter: {
+            fieldName: 'sessionSource',
+            stringFilter: { matchType: 'EXACT', value: 'threads' },
+          },
+        },
+        limit: 100,
+      }),
+      runGA4Report(propertyId, accessToken, {
+        dateRanges,
+        dimensions: [
+          { name: 'sessionCampaignName' },
+          { name: 'sessionManualAdContent' },
+          { name: 'eventName' },
+        ],
+        metrics: [{ name: 'eventCount' }],
+        dimensionFilter: {
+          andGroup: {
+            expressions: [
+              {
+                filter: {
+                  fieldName: 'sessionSource',
+                  stringFilter: { matchType: 'EXACT', value: 'threads' },
+                },
+              },
+              {
+                filter: {
+                  fieldName: 'eventName',
+                  stringFilter: { matchType: 'EXACT', value: 'test_completed' },
+                },
+              },
+            ],
+          },
+        },
+        limit: 100,
+      }),
+    ]);
+
+    const map = new Map();
+    for (const r of sessionsRes.rows || []) {
+      const campaign = r.dimensionValues?.[0]?.value || '(not set)';
+      const variant = r.dimensionValues?.[1]?.value || '(not set)';
+      const key = `${campaign}::${variant}`;
+      map.set(key, {
+        campaign,
+        variant,
+        sessions: Number(r.metricValues?.[0]?.value || 0),
+        users: Number(r.metricValues?.[1]?.value || 0),
+        engagedSessions: Number(r.metricValues?.[2]?.value || 0),
+        completions: 0,
+      });
+    }
+    for (const r of convRes.rows || []) {
+      const campaign = r.dimensionValues?.[0]?.value || '(not set)';
+      const variant = r.dimensionValues?.[1]?.value || '(not set)';
+      const count = Number(r.metricValues?.[0]?.value || 0);
+      const key = `${campaign}::${variant}`;
+      const existing = map.get(key) || {
+        campaign,
+        variant,
+        sessions: 0,
+        users: 0,
+        engagedSessions: 0,
+        completions: 0,
+      };
+      existing.completions += count;
+      map.set(key, existing);
+    }
+
+    return Array.from(map.values()).sort((a, b) => b.sessions - a.sessions);
+  } catch (err) {
+    console.warn('[ga4Reporter] fetchUtmPerformance failed:', err.message);
+    return [];
+  }
+}
+
 export async function sendGA4Report(bot, openai, chatId, days = 7) {
   try {
     await bot.sendMessage(chatId, `📊 최근 ${days}일 GA4 성과 데이터를 집계 중입니다...`);
@@ -227,6 +314,18 @@ export async function sendGA4Report(bot, openai, chatId, days = 7) {
       channelLines,
     ];
 
+    const utmPerf = await fetchUtmPerformance(30);
+    reportLines.push('', '🧵 스레드 UTM 성과(30일):');
+    if (utmPerf.length === 0) {
+      reportLines.push('  아직 UTM 유입 없음 — 홍보글은 반드시 봇이 준 UTM 링크로 올려주세요');
+    } else {
+      for (const u of utmPerf.slice(0, 5)) {
+        reportLines.push(
+          `  • ${u.campaign}/${u.variant}: ${u.sessions}세션 · ${u.users}명 · 참여 ${u.engagedSessions} · 완료 ${u.completions}`
+        );
+      }
+    }
+
     // 데이터가 10 PV 이상 쌓였을 때 AI 액션 제안 2줄 추가
     if (openai && current.views >= 10) {
       try {
@@ -259,7 +358,7 @@ export async function sendGA4Report(bot, openai, chatId, days = 7) {
   }
 }
 
-function pickPromotablePath(topPages = []) {
+export function pickPromotablePath(topPages = []) {
   const ignored = new Set(['/', '/results', '/privacy', '/terms', '/contact', '/about']);
   for (const p of topPages) {
     const clean = (p.path || '').split('?')[0].replace(/\/$/, '') || '/';
@@ -268,7 +367,7 @@ function pickPromotablePath(topPages = []) {
   return '/compatibility';
 }
 
-function buildOgPreviewForPath(targetPath) {
+export function buildOgPreviewForPath(targetPath) {
   const clean = (targetPath || '/compatibility').replace(/\/$/, '');
   if (clean.startsWith('/compatibility/')) {
     const pair = clean.split('/')[2] || 'ENFJ-INFP';
@@ -294,7 +393,7 @@ function buildOgPreviewForPath(targetPath) {
   return `https://mbtifinder.com/api/og?mode=invite&from=ENFP`;
 }
 
-async function fetchPromoPageContext(targetPath) {
+export async function fetchPromoPageContext(targetPath) {
   const clean = (targetPath || '').replace(/\/$/, '');
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -419,68 +518,10 @@ async function fetchPromoPageContext(targetPath) {
  * 상위 1% 스레드 그로스 공식 기반 스레드(A/B/C) + 릴스 15초 홍보 패키지 생성
  */
 export async function sendThreadsPromoForPath(bot, openai, chatId, customPath = null) {
-  try {
-    let targetPath = customPath ? customPath.trim() : null;
-    let sourceLabel = '직접 지정';
-
-    if (!targetPath) {
-      const ga4 = await fetchGA4Summary(14).catch(() => null);
-      targetPath = pickPromotablePath(ga4?.topPages || []);
-      sourceLabel = ga4?.topPages?.length ? '최근 14일 GA4 인기 페이지 기반' : '대표 인기 기능 추천';
-    }
-    if (!targetPath.startsWith('/')) targetPath = `/${targetPath}`;
-
-    const fullUrl = `https://mbtifinder.com${targetPath}`;
-    const pageCtx = await fetchPromoPageContext(targetPath);
-
-    await bot.sendMessage(
-      chatId,
-      `🧵 [${pageCtx.title || targetPath}] 상위 1% 스레드·릴스 홍보글을 작성 중입니다... (${sourceLabel})`
-    );
-
-    const { text: copy, model } = await generateText(openai, {
-      role: 'promo',
-      temperature: 0.92,
-      system: `너는 한국 스레드(Threads)에서 댓글 200개+, 링크 클릭률 5%+ 뽑는 상위 1% 바이럴 그로스 마케터야.
-AI가 남의 글 요약하듯 쓰는 정보 계정이 아니라, **실제 한국 2030 사람이 방금 겪은 썰·논쟁 질문·결과 인증을 툭 던지는 말투**로 작성해.
-제공되지 않은 기능이나 거짓 수치는 절대 지어내지 마라.
-
-[상위 1% 스레드 4대 법칙 — 하나라도 어기면 실패]
-1. **본문에 결론 다 풀지 마라 (Open Loop 필수):** 본문에서 답을 다 주면 좋아요만 누르고 링크 안 누른다. 궁금증·비교 욕구·결과 호기심을 남긴 채 끝내라.
-2. **구체적 문항·장면 1개를 통째로 던져라:** 추상적 요약 대신 제공된 [실제 문항/핵심 발췌] 중 가장 찔리는 상황 1개를 그대로 꺼내서 써라.
-3. **댓글 강제 장치:** 뻔한 "손 들어봐", "공감하면 좋아요" 금지! "너네는 1번임 2번임?", "나만 이럼?", "반박 받음"처럼 댓글 안 달고 못 배기게 만들어라.
-4. **AI·광고 봇 금지어 전면 차단:** "~한 적 있지?", "~를 알아보자!", "~는 필수야", "궁금하지?", "'이것' 때문에", "지금 바로 확인해봐!", "#해시태그 도배", 이모지 남발(버전당 0~1개), 상담소 교과서 대사 절대 금지!
-
-[출력 형식 — 그대로 복붙 가능하게]
-🔥 [포맷 1 — A vs B 밸런스 논쟁형 (댓글 폭발 → 알고리즘 1위)]
-(실제 문항/상황 1개를 1) vs 2) 선택지로 던지고 "너네는 1번임 2번임?"으로 끝내는 4~5줄)
-↳ 첫 댓글: (본인 선택 + 결과/글이 궁금해지는 Open Loop 1줄) ${fullUrl}
-
-🔥 [포맷 2 — 1인칭 결과 인증·썰형 (링크 클릭률 1위)]
-("방금 이거 해보다가 N번 문항에서 멈춤..." / "읽다가 뼈 맞고 3분 멍 때림..." 식의 1인칭 실화 톤 4~5줄, 구체적 결과명이나 장면 언급)
-↳ 첫 댓글: (자기 결과/해당 여부 비교하게 만드는 1줄) ${fullUrl}
-
-🔥 [포맷 3 — 약한 도발·불편한 진실형 (반박+공감 동시 폭발)]
-(흔한 착각을 한 문장으로 깨는 묵직한 관찰 3~4줄, 해결책은 숨기고 첫 댓글로 유도)
-↳ 첫 댓글: (구체적 해결 포인트 1줄 예고) ${fullUrl}
-
-🎬 [릴스/쇼츠 15초 자막 대본]
-- 0~3초(시선 고정): (스크롤 멈추는 1줄)
-- 3~10초(현실 팩폭): (구체적 장면 2줄)
-- 10~15초(행동 유도): (자연스러운 1줄)`,
-      user: `실제 페이지 제목: ${pageCtx.title}\n핵심 요약: ${pageCtx.summary}\n세부 정보: ${pageCtx.detail}\n${
-        pageCtx.realHooks ? `\n${pageCtx.realHooks}\n` : ''
-      }링크: ${fullUrl}`,
-    });
-
-    await bot.sendMessage(
-      chatId,
-      `🚀 [상위 1% 스레드 · 릴스 홍보 패키지] (${model})\n📌 대상: ${pageCtx.title}\n🔗 링크: ${fullUrl}\n📊 기준: ${sourceLabel}\n\n${copy}\n\n🖼️ 첨부용 카드 이미지:\n${pageCtx.ogImageUrl}`
-    );
-  } catch (err) {
-    console.error('sendThreadsPromoForPath error:', err);
-    await bot.sendMessage(chatId, `❌ 홍보글 생성 실패: ${err.message}`);
-  }
+  const { sendGrowthPackage } = await import('./growthTeam.js');
+  return sendGrowthPackage(bot, openai, chatId, customPath, {
+    sourceLabel: customPath ? '직접 지정' : '자동 스케줄',
+  });
 }
 
 /**
