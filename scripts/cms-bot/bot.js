@@ -29,6 +29,13 @@ import {
   sendGrowthLeaderboard,
 } from './growthTeam.js';
 import { listExistingTests } from './developerAgent.js';
+import { parseStructured, syncGeminiHealth } from './llmClient.js';
+import {
+  registerBudgetNotifier,
+  setMonthlyBudgetUsd,
+  probeGeminiHealth,
+  formatCostReport,
+} from './costGuard.js';
 
 dotenv.config();
 
@@ -54,6 +61,13 @@ function isAuthorized(chatId) {
 const bot = new TelegramBot(process.env.TELEGRAM_BOT_TOKEN, { polling: true });
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
+registerBudgetNotifier(async (alertText) => {
+  if (!ADMIN_CHAT_ID) return;
+  await bot.sendMessage(ADMIN_CHAT_ID, alertText).catch((err) => {
+    console.warn('[costGuard] Failed sending budget alert:', err.message);
+  });
+});
+
 console.log('🤖 Antigravity CMS Bot v2 is running...');
 
 // 텔레그램 명령어 자동완성(/) 메뉴 등록
@@ -70,6 +84,8 @@ bot.setMyCommands([
   { command: 'perf', description: '스레드 성과 입력 (예: /perf g1a2b3 a 12000 340 85 12)' },
   { command: 'growth', description: '스레드 캠페인 성과 리더보드' },
   { command: 'market', description: '마케팅 에이전시 파이프라인 가동 (예: /market hogu)' },
+  { command: 'cost', description: '이번 달 AI 토큰·비용 현황 및 Gemini 키 상태 확인' },
+  { command: 'budget', description: 'AI 월 예산 한도 조회 또는 변경 (예: /budget 10)' },
 ]);
 
 if (process.env.BOT_NOTIFY_STARTUP === 'true' && ADMIN_CHAT_ID) {
@@ -81,7 +97,8 @@ if (process.env.BOT_NOTIFY_STARTUP === 'true' && ADMIN_CHAT_ID) {
 - 🗂️ /drafts : 승인 대기 중인 테스트 초안 확인
 - ✍️ /newblog [주제] : 승인형 SEO 브릿지 칼럼 작성
 - 📊 /ga4 : 방문자·인기 페이지 성과 조회
-- 🧵 /promo : 스레드·릴스 홍보글 패키지 생성`
+- 🧵 /promo : 스레드·릴스 홍보글 패키지 생성
+- 💰 /cost : 이번 달 AI 비용·예산 현황 및 Gemini 키 점검`
   );
 }
 
@@ -115,13 +132,10 @@ bot.onText(/\/(suggest|추천|idea)/, async (msg) => {
         .length(3),
     });
 
-    const completion = await openai.beta.chat.completions.parse({
-      model: 'gpt-4o',
+    const { data: result } = await parseStructured(openai, {
+      role: 'trendSuggest',
       temperature: 0.9,
-      messages: [
-        {
-          role: 'system',
-          content: `너는 한국 10~30대 독자에게 사랑받는 데이터 기반 심리테스트 기획자야.
+      system: `너는 한국 10~30대 독자에게 사랑받는 데이터 기반 심리테스트 기획자야.
 [규칙]
 1. 아래 [기존 테스트]와 소재·제목이 절대 겹치지 않는 완전히 새로운 주제 3개를 제안하라.
 2. 스토킹·폭력·자해·음주운전·의학적 진단 등 애드센스 정책 위반 소재는 절대 제안하지 마라.
@@ -129,16 +143,9 @@ bot.onText(/\/(suggest|추천|idea)/, async (msg) => {
 
 [기존 테스트 목록]
 ${existingList || '(없음)'}`,
-        },
-        {
-          role: 'user',
-          content: '지금 SNS 공유와 검색 유입이 모두 잘 나올 신규 심리테스트 기획안 3개를 추천해줘.',
-        },
-      ],
-      response_format: zodResponseFormat(SuggestionSchema, 'suggestion_response'),
+      user: '지금 SNS 공유와 검색 유입이 모두 잘 나올 신규 심리테스트 기획안 3개를 추천해줘.',
+      responseFormat: zodResponseFormat(SuggestionSchema, 'suggestion_response'),
     });
-
-    const result = completion.choices[0].message.parsed;
     let replyMessage = `🔥 [신규 테스트 추천 3선 — 중복 회피]\n\n`;
     result.suggestions.forEach((item) => {
       replyMessage += `${item.emoji} ${item.title}\n`;
@@ -196,7 +203,7 @@ bot.onText(/\/batch(?:\s+.*)?/, async (msg) => {
   await bot.sendMessage(
     msg.chat.id,
     `🛡️ 애드센스 품질 보호를 위해 무검수 대량 발행(/batch) 기능은 종료되었습니다.\n` +
-      `대신 /newtest [주제] 를 사용하시면 gpt-4o 설계 → Critic 검수 → 4,000회 통계 시뮬레이션 → 1클릭 승인 발행을 안전하게 진행할 수 있습니다.`
+      `대신 /newtest [주제] 를 사용하시면 AI 설계 → Critic 검수 → 4,000회 통계 시뮬레이션 → 1클릭 승인 발행을 안전하게 진행할 수 있습니다.`
   );
 });
 
@@ -390,6 +397,37 @@ bot.onText(/\/perf(?:\s+(.+))?/, async (msg, match) => {
 bot.onText(/\/growth\b/, async (msg) => {
   if (!isAuthorized(msg.chat.id)) return;
   await sendGrowthLeaderboard(bot, msg.chat.id);
+});
+
+// /cost 및 /budget 명령어 핸들러 (월간 AI 비용 리포트 & 예산 한도 조정)
+bot.onText(/\/(cost|budget)(?:\s+(\S+))?/, async (msg, match) => {
+  const chatId = msg.chat.id;
+  if (!isAuthorized(chatId)) return;
+  const arg = (match[2] || '').trim();
+  try {
+    if (arg) {
+      const state = setMonthlyBudgetUsd(Number(arg));
+      await bot.sendMessage(
+        chatId,
+        `✅ 월간 AI 예산 한도가 $${state.budgetUsd.toFixed(2)} 로 설정되었습니다.\n` +
+          `• 현재 누적: $${state.spentUsd.toFixed(4)} (${state.pct}%)\n` +
+          `• 현재 모드: ${
+            state.isBlocked
+              ? '🔴 한도 도달 일시정지'
+              : state.isEconomy
+                ? '🟠 자동 절전 모드(85%+)'
+                : '🟢 정상 (고품질 gpt-5.5 활성)'
+          }`
+      );
+      return;
+    }
+    const geminiHealth = await probeGeminiHealth();
+    syncGeminiHealth(geminiHealth);
+    const report = formatCostReport(geminiHealth);
+    await bot.sendMessage(chatId, report);
+  } catch (err) {
+    await bot.sendMessage(chatId, `❌ 예산 처리 실패: ${err.message}`);
+  }
 });
 
 scheduleTwiceWeeklyBridgeBlog(bot, openai);

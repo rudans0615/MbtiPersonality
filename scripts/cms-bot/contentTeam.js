@@ -50,6 +50,21 @@ function formatExistingTitles(existingPosts = [], excludePostId = null) {
     .join('\n');
 }
 
+export function htmlToReadablePreview(html, maxLen = 4200) {
+  return String(html || '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/t[hd]>\s*(?=<t[hd]\b)/gi, ' | ')
+    .replace(/<\/(t[hd])>/gi, '')
+    .replace(/<tr\b[^>]*>/gi, '[표 행] ')
+    .replace(/<\/(h2|h3|p|li|tr|blockquote)>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n\s+/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+    .slice(0, maxLen);
+}
+
 /**
  * 4단계 Content Team × Viral Marketing Team 협업 파이프라인
  * 1) contentStrategist (편집장×바이럴 전략가)
@@ -209,12 +224,7 @@ ${existingTitlesList}
       : { aiData: { ...eRes.data, content: eHtml }, check: eCheck };
 
     // Stage 4: 5-Persona Editorial & Viral QA Panel
-    const plainPreview = chosen.aiData.content
-      .replace(/<\/(h2|h3|p|li|tr)>/gi, '\n')
-      .replace(/<[^>]+>/g, ' ')
-      .replace(/[ \t]+/g, ' ')
-      .trim()
-      .slice(0, 4200);
+    const plainPreview = htmlToReadablePreview(chosen.aiData.content, 4200);
 
     const panelSystem = `너는 한국어 심리 매거진 출간 직전 최종 게이트를 맡은 5인 합동 QA 패널이야.
 [5명의 패널]

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { zodResponseFormat } from 'openai/helpers/zod';
 import { assertSafeTopic } from './validateTestData.js';
+import { parseStructured } from './llmClient.js';
 import {
   saveTestDraft,
   publishTestDraft,
@@ -124,13 +125,10 @@ async function generateAndCritiqueDraft(openai, { topic, targetAudience, tone, e
     .map((t) => `- [${t.id}] (${t.category}${t.is_available ? '' : ', 비활성'}) ${t.title}`)
     .join('\n');
 
-  const completion = await openai.beta.chat.completions.parse({
-    model: 'gpt-4o',
+  const { data: draft } = await parseStructured(openai, {
+    role: 'testDesigner',
     temperature: 0.85,
-    messages: [
-      {
-        role: 'system',
-        content: `너는 한국 10~30대 독자가 공감하고 지인에게 공유하고 싶어지는 고품질 심리테스트 전문 '디렉터 + 메인작가'야.
+    system: `너는 한국 10~30대 독자가 공감하고 지인에게 공유하고 싶어지는 고품질 심리테스트 전문 '디렉터 + 메인작가'야.
 
 [애드센스 & 품질 절대 규칙]
 1. 스토킹, 폭력, 자해, 음주운전, 의학적/임상적 진단, 혐오·비하 표현은 절대 금지한다.
@@ -147,27 +145,17 @@ async function generateAndCritiqueDraft(openai, { topic, targetAudience, tone, e
 
 [기존 테스트 목록 (중복 금지)]
 ${existingSummary || '(없음)'}`,
-      },
-      {
-        role: 'user',
-        content: `테스트 주제: "${topic}"\n위 조건을 모두 만족하는 신규 심리테스트 JSON을 작성해줘.${
-          retryFeedback ? `\n\n[이전 초안 검증 실패 사유 — 반드시 해결할 것]\n${retryFeedback}` : ''
-        }`,
-      },
-    ],
-    response_format: zodResponseFormat(TestSchema, 'test_schema'),
+    user: `테스트 주제: "${topic}"\n위 조건을 모두 만족하는 신규 심리테스트 JSON을 작성해줘.${
+      retryFeedback ? `\n\n[이전 초안 검증 실패 사유 — 반드시 해결할 것]\n${retryFeedback}` : ''
+    }`,
+    responseFormat: zodResponseFormat(TestSchema, 'test_schema'),
   });
 
-  const draft = completion.choices[0].message.parsed;
-
   // 2차 Critic Agent 검수 (문맥 정합성, 선택지-유형 일치도, 한국어 자연스러움, 쿠팡 키워드 실물성)
-  const qaCompletion = await openai.beta.chat.completions.parse({
-    model: 'gpt-4o',
+  const { data: refined } = await parseStructured(openai, {
+    role: 'testCritic',
     temperature: 0.25,
-    messages: [
-      {
-        role: 'system',
-        content: `너는 한국어 심리테스트의 심리측정 정합성과 문장을 검수하는 '수석 Critic Agent'야.
+    system: `너는 한국어 심리테스트의 심리측정 정합성과 문장을 검수하는 '수석 Critic Agent'야.
 주어진 JSON을 검토하고 아래 기준으로 엄격히 교정해 동일한 스키마로 반환해.
 
 [검수 체크리스트]
@@ -176,16 +164,11 @@ ${existingSummary || '(없음)'}`,
 3. 문장 품질: AI 번역투·외계어·오타·어색한 비문을 자연스러운 한국어로 교정하고, 각 결과 description이 200자 이상 풍부한지 확인하라.
 4. 안전/정책 준수: 과도한 인신공격, 혐오, 의학적 단정, 위험 행동 조장 문구를 제거하라.
 5. 쿠팡 키워드: 추상적 성향명이 아니라 실제 쿠팡에서 검색되는 구체적 실물 상품명으로 교정하라.`,
-      },
-      {
-        role: 'user',
-        content: JSON.stringify(draft),
-      },
-    ],
-    response_format: zodResponseFormat(TestSchema, 'test_schema'),
+    user: JSON.stringify(draft),
+    responseFormat: zodResponseFormat(TestSchema, 'test_schema'),
   });
 
-  return qaCompletion.choices[0].message.parsed;
+  return refined;
 }
 
 function formatApprovalPreview(draftId, saved, aiData) {
@@ -234,7 +217,7 @@ export async function generateViralTest(openai, bot, chatId, { topic, targetAudi
         `• 주제: ${safeTopic}\n` +
         `• 타겟: ${targetAudience}\n` +
         `• 분위기: ${tone}\n` +
-        `(기존 테스트 중복 확인 → gpt-4o 설계 → Critic 검수 → 4,000회 통계 검증 순으로 진행, 약 40초 소요)`
+        `(기존 테스트 중복 확인 → AI 설계 → Critic 검수 → 4,000회 통계 검증 순으로 진행, 약 40초 소요)`
     );
 
     const existingTests = await listExistingTests();
