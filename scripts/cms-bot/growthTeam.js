@@ -34,17 +34,6 @@ const IGNORED_PATHS = new Set([
   '/contact',
 ]);
 
-const SEED_REFERENCES = [
-  {
-    format: 'balance',
-    text: '애인이 내 생일 까먹고 다음 날 "미안해 나중에 맛있는 거 사줄게" 이랬을 때.\n1) 속은 쓰려도 "괜찮아 바빴나 보네~" 하고 넘어감\n2) "어떻게 생일을 까먹어? 이번 주말 풀코스 사" 바로 말함\n너네는 1번임 2번임?',
-  },
-  {
-    format: 'confession',
-    text: '방금 연애 호구력 테스트 하다가 9번 문항에서 멈춤.\n"밤 12시, 내일 출근인데 애인이 우울하다고 지금 와달라 함"\n당연히 택시 타는 거 아니었음...? 결과 리트리버 뜸ㅋㅋ 나만 호구냐',
-  },
-];
-
 const WRITER_PERSONAS = [
   { id: 'W1', name: '썰/고백 계정 운영자 (1인칭, 실화 톤)' },
   { id: 'W2', name: '커뮤니티 밸런스게임·논쟁 장인' },
@@ -52,7 +41,40 @@ const WRITER_PERSONAS = [
 ];
 
 const BANNED_REGEX =
-  /한 적 있지\?|알아보자|필수야|궁금하지\?|'이것'|이것 때문|지금 바로|꿀팁|여러분|소개합니다|공감하면|손 들어|함께 살펴/;
+  /한 적 있지\?|알아보자|필수야|궁금하지\?|'이것'|이것 때문|지금 바로|꿀팁|여러분|소개합니다|공감하면|손 들어|함께 살펴|뭐 봄\?|나만 갈림|소름임|레전드|[가-힣]충(?=[\s.,!?~)]|$)/;
+
+const CROSS_TEST_LEAK_REGEX = /리트리버|호구력|붉은 여우|9번 문항/;
+
+const STYLE_GUIDE_TEXT = `[톤 가이드 — 주제·문장 차용 절대 금지, 말투만 참고]
+나쁜 예(AI 티): "카톡 답장 속도는 설렐 때 말고 바쁠 때 봐야 진짜임. 누가 읽씹하고 누가 이모티콘만 보냄. 너네는 1) 속도 2) 내용 뭐 봄?"
+→ 문제: 억지 '~임' 연발, 비문인 질문, 템플릿 같은 1)/2) 강요.
+좋은 예: "답장 빠른 사람보다 바쁠 때도 '지금 회의 중이라 이따 연락할게' 한 줄 남기는 사람이 훨씬 오래 가더라.\n연애든 친구든 결국 그 한 줄이 쌓이는 듯."
+→ 장면 하나, 자연스러운 문장, 억지 질문 없음.`;
+
+async function fetchLivePageExcerpt(targetPath) {
+  try {
+    const clean = targetPath.startsWith('/') ? targetPath : `/${targetPath}`;
+    const res = await fetch(`https://mbtifinder.com${clean}`);
+    if (!res.ok) return '';
+    const html = await res.text();
+    const mainMatch = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i);
+    const bodyMatch = html.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i);
+    let inner = mainMatch ? mainMatch[1] : bodyMatch ? bodyMatch[1] : html;
+    inner = inner
+      .replace(/<(script|style|nav|header|footer)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/\s+/g, ' ')
+      .trim();
+    return inner.slice(0, 1200);
+  } catch {
+    return '';
+  }
+}
 
 function loadLedger() {
   try {
@@ -193,13 +215,14 @@ function formatLearningBlock(learning) {
             .map((l) => `- (${l.format}, 조회 ${l.metrics.views}/댓글 ${l.metrics.replies}): ${l.post.slice(0, 120)}`)
             .join('\n')
         : '';
-    return `[우리 계정 실제 승리 포스트 — 리듬과 구조 학습, 문장 복사 금지]\n${winText}${loseText}`;
+    return (
+      `[우리 계정 실제 승리 포스트 — 리듬과 구조 학습, 문장 복사 금지]\n` +
+      `승리 포스트는 다른 페이지에 대한 글일 수 있으니 리듬·구조만 참고하고 내용·결과명·문항은 절대 가져오지 마라.\n\n` +
+      `${winText}${loseText}`
+    );
   }
 
-  return (
-    `[톤 참고용 — 문장 복사 금지]\n` +
-    SEED_REFERENCES.map((s, i) => `SEED ${i + 1} (${s.format}):\n${s.text}`).join('\n\n')
-  );
+  return STYLE_GUIDE_TEXT;
 }
 
 /**
@@ -218,7 +241,7 @@ export function hardFilter(post, comment = '') {
   const emojiMatches = p.match(/\p{Extended_Pictographic}/gu) || [];
   if (emojiMatches.length > 1) reasons.push(`본문 이모지 초과 (${emojiMatches.length}개, 최대 1개)`);
 
-  if (p.length < 30 || p.length > 320) reasons.push(`본문 길이 이탈 (${p.length}자, 30~320자)`);
+  if (p.length < 30 || p.length > 280) reasons.push(`본문 길이 이탈 (${p.length}자, 30~280자)`);
 
   const firstLine = (p.split(/\r?\n/)[0] || '').trim();
   if (firstLine.length > 60) reasons.push(`첫 줄 훅 과다 (${firstLine.length}자, 최대 60자)`);
@@ -242,15 +265,20 @@ function makeWriterPrompt({ persona, angle, ctx, learningBlock, avoid, linkedTes
     system: `너는 ${persona.name} 페르소나의 한국 스레드(Threads) 상위 1% 카피라이터야.
 AI 요약 봇 티가 0%인, 진짜 한국 2030이 스마트폰으로 툭 올린 것 같은 포스트 3개를 JSON으로 작성해.
 
-[절대 규칙 — 하나라도 어기면 자동 폐기]
-1. post는 2~6줄, 30~320자. 첫 줄은 스크롤을 멈추는 독립 훅(40자 이내 권장, 최대 60자).
-2. Open Loop: 본문에서 정답·해결책·결론을 절대 다 주지 마라.
-3. 댓글 유발 장치 필수: 1번/2번 고르기, "나만 이럼?", "반박 받음" 등. "손 들어봐" 금지.
-4. 본문·댓글 어디에도 URL(https:// 등)을 절대 쓰지 마라. 링크는 코드가 자동으로 붙인다.
-5. 해시태그(#) 절대 금지. 본문 이모지 최대 1개(가급적 0개).
-6. 금지 표현: ~한 적 있지?, 알아보자, 필수야, 궁금하지?, '이것', 이것 때문, 지금 바로, 꿀팁, 여러분, 소개합니다, 공감하면, 손 들어, 함께 살펴
-7. firstComment: 링크를 누를 이유 1줄 (URL 없이).
-8. replyComment: 필요 시 2번째 대댓글 1줄 (URL 없이, 없으면 빈 문자열 "").${funnelNote}
+[문체 — 가장 중요]
+1. 실제 한국 20~30대가 스레드에 쓰는 자연스러운 구어체(반말·'~임'체 섞어도 됨)로 쓰되, 소리 내어 읽었을 때 어색하거나 문법·호응이 틀린 문장은 절대 쓰지 마라.
+2. 밈·줄임말·인터넷 말투를 억지로 끼워 넣지 마라. '~임.' 연발, '소름', '레전드', '미쳤음', '~충' 같은 표현은 AI 티와 비하의 대표 신호다.
+3. 포스트 하나 = 관찰 또는 장면 하나. 설명을 늘어놓지 말고 구체적인 장면 1개로 공감시켜라.
+[구조]
+4. post는 2~5줄, 30~280자. 첫 줄은 그것만 읽어도 뜻이 통하는 완결된 문장.
+5. 결론·해결책은 본문에서 다 풀지 말고 궁금증을 남겨라.
+6. 질문으로 끝내는 건 자연스러울 때만. 3개 초안 중 숫자 선택지(1) 2))를 쓰는 건 최대 1개. "뭐 봄?", "나만 갈림?" 같은 비문 금지.
+[사실성]
+7. [대상 페이지]에 실제로 있는 내용만 근거로 써라. 페이지에 없는 결과·기능·수치를 지어내지 말고, 다른 테스트의 이름·결과명·문항 번호를 끌어오지 마라.
+[형식]
+8. 본문·댓글 어디에도 URL 금지(코드가 붙인다). 해시태그 금지. 본문 이모지 최대 1개.
+9. 금지 표현: ~한 적 있지?, 알아보자, 필수야, 궁금하지?, '이것', 이것 때문, 지금 바로, 꿀팁, 여러분, 소개합니다, 공감하면, 손 들어, 함께 살펴
+10. firstComment: 광고처럼 보이지 않게, 친구에게 말하듯 링크를 눌러볼 이유 1줄 (URL 없이). replyComment: 필요할 때만 1줄, 아니면 "".${funnelNote}
 
 [출력 JSON 형식]
 {
@@ -274,25 +302,120 @@ function calcPanelScore(scores) {
   const comment = Number(scores?.comment || 0);
   const click = Number(scores?.click || 0);
   const share = Number(scores?.share || 0);
+  const natural = Number(scores?.natural || 0);
   const aiSmell = Number(scores?.aiSmell || 0);
-  return comment * 0.35 + click * 0.3 + stop * 0.2 + share * 0.15 - Math.max(0, aiSmell - 3) * 0.5;
+  return comment * 0.25 + click * 0.25 + stop * 0.15 + share * 0.1 + natural * 0.25 - Math.max(0, aiSmell - 3) * 0.5;
 }
 
-function selectTopThree(ranked) {
+function isEligible(item) {
+  return Number(item?.scores?.natural || 0) >= 7 && Number(item?.scores?.aiSmell ?? 10) <= 5;
+}
+
+function selectFinal(ranked) {
+  const eligible = ranked.filter(isEligible).sort((a, b) => b.panelScore - a.panelScore);
+  if (eligible.length === 0) return [];
+  const topScore = eligible[0].panelScore;
   const picked = [];
   const usedFormats = new Set();
-  for (const item of ranked) {
+  let numberedCount = 0;
+
+  const canAdd = (item) => {
+    const isNumbered = /(^|\n)\s*1\)/.test(item.post);
+    if (isNumbered && numberedCount >= 1) return false;
+    return true;
+  };
+  const push = (item) => {
+    picked.push(item);
+    usedFormats.add(item.format);
+    if (/(^|\n)\s*1\)/.test(item.post)) numberedCount++;
+  };
+
+  // Prefer distinct formats only among candidates within 1.0 points of the top score
+  for (const item of eligible) {
     if (picked.length >= 3) break;
-    if (!usedFormats.has(item.format)) {
-      usedFormats.add(item.format);
-      picked.push(item);
+    if (topScore - item.panelScore <= 1.0 && !usedFormats.has(item.format) && canAdd(item)) {
+      push(item);
     }
   }
-  for (const item of ranked) {
+  for (const item of eligible) {
     if (picked.length >= 3) break;
-    if (!picked.includes(item)) picked.push(item);
+    if (!picked.includes(item) && canAdd(item)) {
+      push(item);
+    }
   }
   return picked;
+}
+
+async function judgeCandidates(openai, ctx, candidates, usage, modelsUsed) {
+  const judgePayload = candidates.map((d, idx) => ({
+    idx,
+    format: d.format,
+    post: d.post,
+    firstComment: d.firstComment,
+    replyComment: d.replyComment,
+  }));
+
+  const judgeRes = await generateJson(openai, {
+    role: 'judge',
+    temperature: 0.2,
+    system: `너는 한국 스레드(Threads) 오디언스 패널 5명을 시뮬레이션하는 냉정한 심사위원장이야.
+[5명의 패널]
+1. 26세 마케터 INFP 여성
+2. 31세 백엔드 개발자 ISTJ 남성
+3. 23세 대학생 ENFP 여성
+4. 29세 간호사 ESFJ 여성
+5. 34세 기혼 직장인 ENTJ 남성
+
+각 후보 글에 대해 5명의 평균 점수(1~10, 소수점 1자리 가능)를 매겨라:
+- stop: 첫 줄만 보고 스크롤 멈출 확률
+- comment: 댓글 달고 싶어지는 강도
+- click: 첫 댓글 링크 누를 궁금증(Open Loop)
+- share: 친구에게 보내거나 리포스트할 확률
+- natural: 한국어 원어민이 실제로 쓴 것처럼 자연스러운가. 비문·어색한 호응·억지 밈·템플릿 같은 '1) 2) 뭐 봄?' 구조면 낮게
+- aiSmell: AI/광고 봇 티 (1=완전 진짜 사람, 10=누가 봐도 AI)
+
+- 자연스럽지 않은 글은 아무리 자극적이어도 낮게 평가하라.
+- 대상 페이지에 없는 주장을 하면 aiSmell을 높게 매겨라.
+- 한 줄 한국어 총평(reason)과 구체적 개선 포인트 1개(fix)를 반드시 작성하라.
+
+[출력 JSON 형식]
+{
+  "results": [
+    {
+      "idx": 0,
+      "scores": { "stop": 8.0, "comment": 7.5, "click": 7.6, "share": 7.0, "natural": 8.0, "aiSmell": 2.0 },
+      "reason": "한 줄 총평",
+      "fix": "한 줄 개선 지시"
+    }
+  ]
+}`,
+    user: `대상 페이지: ${ctx.title} — ${ctx.summary}\n${JSON.stringify(judgePayload)}`,
+  });
+  addUsage(usage, judgeRes.usage);
+  modelsUsed.judge = judgeRes.model;
+
+  const judgeMap = new Map();
+  for (const r of judgeRes.data?.results || []) {
+    judgeMap.set(Number(r.idx), r);
+  }
+
+  return candidates.map((d, idx) => {
+    const jr = judgeMap.get(idx) || {
+      scores: { stop: 5, comment: 5, click: 5, share: 5, natural: 5, aiSmell: 4 },
+      reason: '기본 점수 적용',
+      fix: '더 평범하고 자연스러운 문장으로 다듬어라.',
+    };
+    const panelScore = Number(calcPanelScore(jr.scores).toFixed(1));
+    return {
+      ...d,
+      idx,
+      scores: jr.scores,
+      panelScore,
+      naturalScore: Number(jr.scores?.natural || 0),
+      panelReason: String(jr.reason || '').trim(),
+      panelFix: String(jr.fix || '').trim(),
+    };
+  });
 }
 
 /**
@@ -303,6 +426,17 @@ export async function runGrowthTeam(openai, targetPath = null, { persist = true 
   const ledger = loadLedger();
   const resolvedPath = normalizePath(targetPath) || (await pickTargetPath(ledger));
   const ctx = await fetchPromoPageContext(resolvedPath);
+  if (
+    ctx.kind === 'page' ||
+    ctx.kind === 'mbti' ||
+    resolvedPath.startsWith('/compatibility') ||
+    resolvedPath.startsWith('/type')
+  ) {
+    const excerpt = await fetchLivePageExcerpt(resolvedPath);
+    if (excerpt) {
+      ctx.realHooks = `${ctx.realHooks || ''}\n\n[실제 페이지 본문 발췌 — 이 내용 안에서만 주장할 것]\n${excerpt}`;
+    }
+  }
   const linkedTestPath = extractLinkedTestPath(ctx);
 
   const [ga4, utmPerf] = await Promise.all([
@@ -408,6 +542,15 @@ export async function runGrowthTeam(openai, targetPath = null, { persist = true 
   const survivors = [];
   const failedReasonsByWriter = [[], [], []];
 
+  const checkDraft = (post, firstComment, replyComment) => {
+    const res = hardFilter(post, `${firstComment}\n${replyComment}`);
+    const reasons = [...res.reasons];
+    if (resolvedPath !== '/hogu' && CROSS_TEST_LEAK_REGEX.test(`${post}\n${firstComment}\n${replyComment}`)) {
+      reasons.push('다른 테스트 내용 혼입');
+    }
+    return { ok: reasons.length === 0, reasons };
+  };
+
   for (const wr of writerResults) {
     for (const d of wr.drafts.slice(0, 3)) {
       rawCandidateCount++;
@@ -418,7 +561,7 @@ export async function runGrowthTeam(openai, targetPath = null, { persist = true 
         firstComment: String(d.firstComment || '').trim(),
         replyComment: String(d.replyComment || '').trim(),
       };
-      const check = hardFilter(cleanDraft.post, `${cleanDraft.firstComment}\n${cleanDraft.replyComment}`);
+      const check = checkDraft(cleanDraft.post, cleanDraft.firstComment, cleanDraft.replyComment);
       if (check.ok) survivors.push(cleanDraft);
       else failedReasonsByWriter[wr.writerIdx].push(...check.reasons);
     }
@@ -455,7 +598,7 @@ export async function runGrowthTeam(openai, targetPath = null, { persist = true 
           firstComment: String(d.firstComment || '').trim(),
           replyComment: String(d.replyComment || '').trim(),
         };
-        if (hardFilter(cleanDraft.post, `${cleanDraft.firstComment}\n${cleanDraft.replyComment}`).ok) {
+        if (checkDraft(cleanDraft.post, cleanDraft.firstComment, cleanDraft.replyComment).ok) {
           survivors.push(cleanDraft);
         }
       }
@@ -467,88 +610,86 @@ export async function runGrowthTeam(openai, targetPath = null, { persist = true 
   }
 
   // 3. Audience Panel Judge (5 personas in 1 call)
-  const judgePayload = survivors.map((d, idx) => ({
-    idx,
-    format: d.format,
-    post: d.post,
-    firstComment: d.firstComment,
-    replyComment: d.replyComment,
-  }));
+  let ranked = (await judgeCandidates(openai, ctx, survivors, usage, modelsUsed)).sort(
+    (a, b) => b.panelScore - a.panelScore
+  );
 
-  const judgeRes = await generateJson(openai, {
-    role: 'judge',
-    temperature: 0.2,
-    system: `너는 한국 스레드(Threads) 오디언스 패널 5명을 시뮬레이션하는 냉정한 심사위원장이야.
-[5명의 패널]
-1. 26세 마케터 INFP 여성
-2. 31세 백엔드 개발자 ISTJ 남성
-3. 23세 대학생 ENFP 여성
-4. 29세 간호사 ESFJ 여성
-5. 34세 기혼 직장인 ENTJ 남성
+  // If fewer than 2 candidates meet naturalness gate (natural >= 7 && aiSmell <= 5), run 1 extra round
+  if (ranked.filter(isEligible).length < 2) {
+    const ineligible = ranked.filter((x) => !isEligible(x));
+    const feedbackLines = ineligible
+      .slice(0, 5)
+      .map((x) => `${x.panelReason} → ${x.panelFix}`)
+      .filter(Boolean);
+    feedbackLines.push('더 평범하고 자연스러운 문장으로');
+    const retryReasons = feedbackLines.slice(0, 6);
 
-각 후보 글에 대해 5명의 평균 점수(1~10, 소수점 1자리 가능)를 매겨라:
-- stop: 첫 줄만 보고 스크롤 멈출 확률
-- comment: 댓글 달고 싶어지는 강도
-- click: 첫 댓글 링크 누를 궁금증(Open Loop)
-- share: 친구에게 보내거나 리포스트할 확률
-- aiSmell: AI/광고 봇 티 (1=완전 진짜 사람, 10=누가 봐도 AI)
+    const extraWriterResults = await Promise.all(
+      WRITER_PERSONAS.map((persona, i) => {
+        const prompt = makeWriterPrompt({
+          persona,
+          angle: angles[i],
+          ctx,
+          learningBlock,
+          avoid: strategy.avoid,
+          linkedTestPath,
+          retryReasons,
+        });
+        return generateJson(openai, {
+          role: 'copy',
+          temperature: 0.85,
+          system: prompt.system,
+          user: prompt.user,
+        }).then((res) => {
+          addUsage(usage, res.usage);
+          return { writerIdx: i, drafts: Array.isArray(res.data?.drafts) ? res.data.drafts : [] };
+        });
+      })
+    );
 
-그리고 한 줄 한국어 총평(reason)과 구체적 개선 포인트 1개(fix)를 반드시 작성하라.
-
-[출력 JSON 형식]
-{
-  "results": [
-    {
-      "idx": 0,
-      "scores": { "stop": 8.0, "comment": 8.4, "click": 7.6, "share": 7.0, "aiSmell": 2.0 },
-      "reason": "한 줄 총평",
-      "fix": "한 줄 개선 지시"
+    const extraSurvivors = [];
+    for (const wr of extraWriterResults) {
+      for (const d of wr.drafts.slice(0, 3)) {
+        rawCandidateCount++;
+        const cleanDraft = {
+          writerIdx: wr.writerIdx,
+          format: d.format || angles[wr.writerIdx].format,
+          post: String(d.post || '').trim(),
+          firstComment: String(d.firstComment || '').trim(),
+          replyComment: String(d.replyComment || '').trim(),
+        };
+        if (checkDraft(cleanDraft.post, cleanDraft.firstComment, cleanDraft.replyComment).ok) {
+          extraSurvivors.push(cleanDraft);
+          survivors.push(cleanDraft);
+        }
+      }
     }
-  ]
-}`,
-    user: JSON.stringify(judgePayload),
-  });
-  addUsage(usage, judgeRes.usage);
-  modelsUsed.judge = judgeRes.model;
 
-  const judgeMap = new Map();
-  for (const r of judgeRes.data?.results || []) {
-    judgeMap.set(Number(r.idx), r);
+    if (extraSurvivors.length > 0) {
+      const extraRanked = await judgeCandidates(openai, ctx, extraSurvivors, usage, modelsUsed);
+      ranked = [...ranked, ...extraRanked].sort((a, b) => b.panelScore - a.panelScore);
+    }
   }
 
-  const ranked = survivors
-    .map((d, idx) => {
-      const jr = judgeMap.get(idx) || {
-        scores: { stop: 5, comment: 5, click: 5, share: 5, aiSmell: 4 },
-        reason: '기본 점수 적용',
-        fix: '첫 줄을 더 짧고 날카롭게 다듬어라.',
-      };
-      const panelScore = Number(calcPanelScore(jr.scores).toFixed(1));
-      return {
-        ...d,
-        idx,
-        scores: jr.scores,
-        panelScore,
-        panelReason: String(jr.reason || '').trim(),
-        panelFix: String(jr.fix || '').trim(),
-      };
-    })
-    .sort((a, b) => b.panelScore - a.panelScore);
+  const selected = selectFinal(ranked);
+  if (selected.length === 0) {
+    throw new Error('자연스러움 기준(natural≥7)을 통과한 후보가 없습니다');
+  }
 
-  const selected = selectTopThree(ranked);
-
-  // 4. Editor / Closer (polish 3 winners + reels script for #1)
+  // 4. Editor / Closer (polish selected winners + reels script for #1)
   const editorRes = await generateJson(openai, {
     role: 'editor',
-    temperature: 0.65,
+    temperature: 0.55,
     system: `너는 최종 데스크를 보는 상위 1% 스레드 수석 에디터(Editor/Closer)야.
-선정된 3개 후보를 각각의 panelFix를 반영해 더 자연스럽고 날카롭게 다듬고, 1위 후보 기반의 15초 릴스/쇼츠 대본을 작성해.
+선정된 후보를 각각의 panelFix를 반영해 더 자연스럽고 깔끔하게 다듬고, 1위 후보 기반의 15초 릴스/쇼츠 대본을 작성해.
 
 [절대 규칙]
-1. 원래 format과 말투는 반드시 유지하고 AI체로 되돌리지 마라.
-2. URL(#, https://)을 절대 넣지 마라. 본문 이모지 최대 1개, 30~320자, 첫 줄 60자 이하.
-3. 금지 표현: ~한 적 있지?, 알아보자, 필수야, 궁금하지?, '이것', 이것 때문, 지금 바로, 꿀팁, 여러분, 소개합니다, 공감하면, 손 들어, 함께 살펴
-4. firstComment는 1줄(URL 없음), replyComment는 원래 있던 경우에만 1줄(없으면 "").
+1. 자연스러움 최우선: 어색하거나 과한 표현은 더 평범하고 자연스러운 말로 바꿔라. 더 자극적으로 만들지 마라.
+2. 숫자 선택지 구조를 새로 추가하지 마라.
+3. 원래 format과 말투는 유지하고 AI체로 되돌리지 마라.
+4. URL(#, https://)을 절대 넣지 마라. 본문 이모지 최대 1개, 30~280자, 첫 줄 60자 이하.
+5. 금지 표현: ~한 적 있지?, 알아보자, 필수야, 궁금하지?, '이것', 이것 때문, 지금 바로, 꿀팁, 여러분, 소개합니다, 공감하면, 손 들어, 함께 살펴, 뭐 봄?, 나만 갈림, 소름임, 레전드, ~충
+6. firstComment는 1줄(URL 없음), replyComment는 원래 있던 경우에만 1줄(없으면 "").
 
 [출력 JSON 형식]
 {
@@ -569,6 +710,7 @@ export async function runGrowthTeam(openai, targetPath = null, { persist = true 
         firstComment: s.firstComment,
         replyComment: s.replyComment,
         panelScore: s.panelScore,
+        naturalScore: s.naturalScore,
         panelFix: s.panelFix,
       }))
     ),
@@ -595,7 +737,7 @@ export async function runGrowthTeam(openai, targetPath = null, { persist = true 
       const ePost = String(edited.post || '').trim();
       const eFirst = String(edited.firstComment || '').trim();
       const eReply = String(edited.replyComment || '').trim();
-      if (hardFilter(ePost, `${eFirst}\n${eReply}`).ok) {
+      if (checkDraft(ePost, eFirst, eReply).ok) {
         post = ePost;
         firstComment = eFirst || orig.firstComment;
         replyComment = eReply;
@@ -619,6 +761,7 @@ export async function runGrowthTeam(openai, targetPath = null, { persist = true 
       replyComment: replyComment ? `${replyComment} ${replyTargetUrl}`.trim() : '',
       utmUrl,
       panelScore: orig.panelScore,
+      naturalScore: orig.naturalScore,
       panelReason: orig.panelReason,
       postedAt: null,
       metrics: null,
@@ -675,14 +818,14 @@ export async function sendGrowthPackage(bot, openai, chatId, targetPath = null, 
 
     const header = [
       `🚀 [Growth Team 캠페인 패키지] ${pkg.title}`,
-      `🆔 ${pkg.campaignId} | 대상: ${pkg.path} | 후보 ${pkg.rawCandidateCount}→통과 ${pkg.survivorCount}→선정 3`,
+      `🆔 ${pkg.campaignId} | 대상: ${pkg.path} | 후보 ${pkg.rawCandidateCount}→통과 ${pkg.survivorCount}→선정 ${pkg.variants.length}`,
       `🤖 모델: 전략 ${pkg.modelsUsed.strategist} · 카피 ${pkg.modelsUsed.copy} · 패널 ${pkg.modelsUsed.judge}`,
     ].join('\n');
 
     const variantBlocks = pkg.variants.map((v) => {
       const lines = [
         `━━━━━━━━━━━━━━━`,
-        `🔥 [${v.vid.toUpperCase()}안 · ${v.format} · 패널 ${v.panelScore}점]`,
+        `🔥 [${v.vid.toUpperCase()}안 · ${v.format} · 패널 ${v.panelScore}점 · 자연스러움 ${v.naturalScore ?? '-'}]`,
         v.post,
         ``,
         `↳ 첫 댓글: ${v.firstComment}`,
@@ -700,30 +843,40 @@ export async function sendGrowthPackage(bot, openai, chatId, targetPath = null, 
       `• 10~15초: ${pkg.reels.cta10_15}`,
       ``,
       `🖼️ OG 카드: ${pkg.ogImageUrl}`,
-      `💡 하루 1개씩 올린 뒤 아래 버튼 클릭 → 24시간 뒤 /perf ${pkg.campaignId} a 조회수 좋아요 댓글 리포스트`,
+      `💡 하루 1개씩 올린 뒤 아래 버튼 클릭 → 24시간 뒤 /perf ${pkg.campaignId} ${pkg.variants[0]?.vid || 'a'} 조회수 좋아요 댓글 리포스트`,
     ].join('\n');
 
-    const fullText = [header, '', ...variantBlocks, '', footer].join('\n');
     const keyboard = {
       reply_markup: {
         inline_keyboard: [
-          [
-            { text: '✅ A 올림', callback_data: `gp_post_${pkg.campaignId}_a` },
-            { text: '✅ B 올림', callback_data: `gp_post_${pkg.campaignId}_b` },
-            { text: '✅ C 올림', callback_data: `gp_post_${pkg.campaignId}_c` },
-          ],
+          pkg.variants.map((v) => ({
+            text: `✅ ${v.vid.toUpperCase()} 올림`,
+            callback_data: `gp_post_${pkg.campaignId}_${v.vid}`,
+          })),
           [{ text: '🔄 다시 기획', callback_data: `gp_regen_${pkg.campaignId}` }],
         ],
       },
     };
 
-    if (fullText.length > 3900) {
-      const part1 = [header, '', variantBlocks[0], '', variantBlocks[1]].join('\n');
-      const part2 = [variantBlocks[2], '', footer].join('\n');
-      await bot.sendMessage(chatId, part1);
-      await bot.sendMessage(chatId, part2, keyboard);
+    const chunks = [];
+    let current = header;
+    for (const block of variantBlocks) {
+      if ((current + '\n\n' + block).length > 3900) {
+        chunks.push(current);
+        current = block;
+      } else {
+        current += '\n\n' + block;
+      }
+    }
+    if ((current + '\n\n' + footer).length > 3900) {
+      chunks.push(current);
+      chunks.push(footer);
     } else {
-      await bot.sendMessage(chatId, fullText, keyboard);
+      chunks.push(current + '\n\n' + footer);
+    }
+
+    for (let i = 0; i < chunks.length; i++) {
+      await bot.sendMessage(chatId, chunks[i], i === chunks.length - 1 ? keyboard : undefined);
     }
     return pkg;
   } catch (err) {
