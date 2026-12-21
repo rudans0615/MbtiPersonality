@@ -10,6 +10,7 @@ import { ShareButtons } from "@/components/ShareButtons";
 import { ResultImageCard } from "@/components/ResultImageCard";
 import RelatedTests from "@/components/RelatedTests";
 import { IS_ADSENSE_REVIEW_MODE } from "@/lib/siteConfig";
+import { buildResultOgUrl } from "@/lib/kakaoShare";
 import { Loader2, RotateCcw, Zap } from "lucide-react";
 
 function ResultsContent({ testId, testInfo, allKeys, resultsData, qLen, scoring, availableTests }: any) {
@@ -99,6 +100,12 @@ function ResultsContent({ testId, testInfo, allKeys, resultsData, qLen, scoring,
               title={`나의 ${testInfo.title} 결과: ${result.title}`}
               shareText={`나의 ${testInfo.title} 결과는 '${result.title}'! 너는 뭐가 나올까? 👉`}
               url={query ? `https://mbtifinder.com/${testId}/results?${query}` : `https://mbtifinder.com/${testId}`}
+              kakao={{
+                imageUrl: buildResultOgUrl(testInfo.title, result.title, result.subtitle || undefined),
+                description: result.subtitle || `나의 ${testInfo.title} 결과는 '${result.title}'`,
+                ctaUrl: `https://mbtifinder.com/${testId}`,
+                ctaTitle: "나도 테스트하기",
+              }}
             />
           </div>
 

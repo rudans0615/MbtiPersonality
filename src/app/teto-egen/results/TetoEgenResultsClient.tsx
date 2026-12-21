@@ -10,6 +10,7 @@ import { ShareButtons } from "@/components/ShareButtons";
 import { ResultImageCard } from "@/components/ResultImageCard";
 import RelatedTests from "@/components/RelatedTests";
 import { IS_ADSENSE_REVIEW_MODE } from "@/lib/siteConfig";
+import { buildResultOgUrl } from "@/lib/kakaoShare";
 import { RotateCcw, Users, Heart, Sparkles } from "lucide-react";
 
 export default function TetoEgenResultsClient({ availableTests = [] }: { availableTests?: any[] }) {
@@ -207,6 +208,12 @@ export default function TetoEgenResultsClient({ availableTests = [] }: { availab
               title="테토 vs 에겐 진단 결과"
               shareText={`나의 호르몬 성향은 '${typeData.title}'입니다!`}
               url="https://mbtifinder.com/teto-egen"
+              kakao={{
+                imageUrl: buildResultOgUrl("테토 vs 에겐 호르몬 진단", typeData.title, typeData.subtitle),
+                description: `나의 호르몬 성향은 '${typeData.title}'! 너는 테토야 에겐이야?`,
+                ctaUrl: "https://mbtifinder.com/teto-egen",
+                ctaTitle: "나도 진단하기",
+              }}
             />
 
             <div className="mt-8 flex justify-center pb-8">

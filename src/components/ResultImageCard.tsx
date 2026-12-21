@@ -35,8 +35,36 @@ export function ResultImageCard({ testTitle, resultTitle, resultEmoji, resultSub
         useCORS: true,
       });
 
+      const fileName = `${testTitle}-결과.png`;
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, 'image/png')
+      );
+
+      if (
+        blob &&
+        typeof File !== 'undefined' &&
+        typeof navigator !== 'undefined' &&
+        typeof navigator.share === 'function'
+      ) {
+        const file = new File([blob], fileName, { type: 'image/png' });
+        if (navigator.canShare?.({ files: [file] })) {
+          try {
+            await navigator.share({
+              files: [file],
+              title: `${testTitle} 결과: ${resultTitle}`,
+              text: `${resultTitle} — ${siteUrl}`,
+            });
+            setSaved(true);
+            setTimeout(() => setSaved(false), 2000);
+            return;
+          } catch (shareErr) {
+            if ((shareErr as DOMException)?.name === 'AbortError') return;
+          }
+        }
+      }
+
       const link = document.createElement('a');
-      link.download = `${testTitle}-결과.png`;
+      link.download = fileName;
       link.href = canvas.toDataURL('image/png');
       link.click();
 
@@ -105,7 +133,7 @@ export function ResultImageCard({ testTitle, resultTitle, resultEmoji, resultSub
         {saved ? (
           <><Check size={20} className="mr-2" /> 저장 완료!</>
         ) : (
-          <><Download size={20} className="mr-2" /> 내 결과 이미지 저장하기 📸</>
+          <><Download size={20} className="mr-2" /> 내 결과 이미지 저장·공유하기 📸</>
         )}
       </Button>
     </div>

@@ -4,7 +4,8 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { Heart, Copy, Share2 } from "lucide-react";
+import { Heart, Copy, MessageCircle, Share2 } from "lucide-react";
+import { buildInviteOgUrl, shareToKakao } from "@/lib/kakaoShare";
 import { SITE_URL } from "@/lib/siteConfig";
 
 interface FriendInviteBoxProps {
@@ -74,6 +75,32 @@ export function FriendInviteBox({ myCode, myTitle }: FriendInviteBoxProps) {
     handleCopyInvite();
   };
 
+  const handleKakaoInvite = async () => {
+    const trimmed = nickname.trim().slice(0, 12);
+    const url = buildInviteUrl();
+    const who = trimmed ? `${trimmed}(${myCode})` : `나(${myCode})`;
+
+    if (typeof window !== "undefined" && (window as any).gtag) {
+      (window as any).gtag("event", "invite_link_copied", {
+        from_mbti: myCode,
+        has_nickname: Boolean(trimmed),
+        method: "kakao",
+      });
+    }
+
+    const ok = await shareToKakao({
+      title: `${who}님과 2인 MBTI 궁합 비교`,
+      description: `나(${myCode})와 너의 궁합 점수는 몇 점일까? 지금 검사하고 2인 리포트를 바로 확인해 봐!`,
+      imageUrl: buildInviteOgUrl(myCode, trimmed || undefined),
+      linkUrl: url,
+      buttons: [{ title: "궁합 확인하러 가기", url }],
+    });
+
+    if (!ok) {
+      await handleNativeShare();
+    }
+  };
+
   return (
     <div className="bg-gradient-to-br from-rose-50 via-pink-50 to-purple-50 rounded-[2rem] p-6 md:p-8 border border-pink-200/70 mb-8 text-left shadow-sm">
       <div className="flex items-center gap-2 text-rose-600 font-extrabold text-lg mb-2">
@@ -93,6 +120,13 @@ export function FriendInviteBox({ myCode, myTitle }: FriendInviteBoxProps) {
           placeholder="내 닉네임 입력 (선택, 예: 지민)"
           className="bg-white border-pink-200 focus-visible:ring-pink-400 rounded-xl h-12"
         />
+        <Button
+          type="button"
+          onClick={() => void handleKakaoInvite()}
+          className="bg-[#FEE500] hover:bg-[#FEE500]/90 text-[#191919] rounded-xl h-12 px-5 font-bold shrink-0"
+        >
+          <MessageCircle size={16} className="mr-1.5" /> 카카오톡으로 초대
+        </Button>
         <Button
           type="button"
           onClick={handleCopyInvite}

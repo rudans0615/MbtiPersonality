@@ -3,14 +3,24 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { Check, Instagram, Link2, MessageCircle, Share2 } from "lucide-react";
+import { shareToKakao } from "@/lib/kakaoShare";
+import { SITE_URL } from "@/lib/siteConfig";
+
+interface ShareButtonsKakaoConfig {
+  imageUrl?: string;
+  description?: string;
+  ctaUrl?: string;
+  ctaTitle?: string;
+}
 
 interface ShareButtonsProps {
   title: string;
   shareText: string;
   url: string;
+  kakao?: ShareButtonsKakaoConfig;
 }
 
-export function ShareButtons({ title, shareText, url }: ShareButtonsProps) {
+export function ShareButtons({ title, shareText, url, kakao }: ShareButtonsProps) {
   const { toast } = useToast();
   const [canShare, setCanShare] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -22,6 +32,40 @@ export function ShareButtons({ title, shareText, url }: ShareButtonsProps) {
   const markCopied = (key: string) => {
     setCopiedKey(key);
     setTimeout(() => setCopiedKey(null), 2000);
+  };
+
+  const handleKakaoShare = async () => {
+    const imageUrl =
+      kakao?.imageUrl ||
+      `${SITE_URL}/api/og?mode=result&testTitle=${encodeURIComponent(title)}&resultTitle=${encodeURIComponent(shareText.slice(0, 40))}`;
+    const buttons =
+      kakao?.ctaUrl && kakao.ctaUrl !== url
+        ? [
+            { title: "결과 보기", url },
+            { title: kakao.ctaTitle || "나도 테스트하기", url: kakao.ctaUrl },
+          ]
+        : [{ title: kakao?.ctaTitle || "결과 보기", url }];
+
+    const ok = await shareToKakao({
+      title,
+      description: kakao?.description || shareText,
+      imageUrl,
+      linkUrl: url,
+      buttons,
+    });
+
+    if (ok) return;
+
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      try {
+        await navigator.share({ title, text: shareText, url });
+        return;
+      } catch (err) {
+        if ((err as DOMException)?.name === "AbortError") return;
+      }
+    }
+
+    copyToClipboard("kakao");
   };
 
   const handleShare = (platform: string) => {
@@ -55,7 +99,7 @@ export function ShareButtons({ title, shareText, url }: ShareButtonsProps) {
         );
         break;
       case "kakao":
-        copyToClipboard("kakao");
+        void handleKakaoShare();
         break;
       case "instagram":
         copyToClipboard("instagram");
@@ -73,7 +117,7 @@ export function ShareButtons({ title, shareText, url }: ShareButtonsProps) {
     let toastDesc = "테스트 결과를 친구들과 공유해보세요.";
 
     if (type === "kakao") {
-      toastTitle = "카카오톡 공유용 링크 복사 완료!";
+      toastTitle = "카카오톡 공유를 열 수 없어 링크를 복사했어요";
       toastDesc = "카카오톡 채팅방에 붙여넣으면 미리보기 카드와 함께 전송됩니다.";
     } else if (type === "instagram") {
       toastTitle = "인스타그램 공유용 링크 복사 완료!";

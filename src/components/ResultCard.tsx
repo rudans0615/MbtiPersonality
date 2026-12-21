@@ -11,12 +11,14 @@ import { CoupangRecommend } from "@/components/CoupangRecommend";
 import { FriendInviteBox } from "@/components/FriendInviteBox";
 import { ResultImageCard } from "@/components/ResultImageCard";
 import { IS_ADSENSE_REVIEW_MODE } from "@/lib/siteConfig";
+import { buildResultOgUrl, shareToKakao } from "@/lib/kakaoShare";
 import {
   ArrowRight,
   BookOpen,
   Briefcase,
   Heart,
   Link2,
+  MessageCircle,
   RotateCcw,
   Share2,
   Sprout,
@@ -37,6 +39,37 @@ export default function ResultCard({ mbtiType, breakdown, onRestart, onShare }: 
   useEffect(() => {
     setCanShare(typeof navigator.share === "function");
   }, []);
+
+  const handleKakaoShare = async () => {
+    onShare("kakao");
+    const typeUrl = `https://mbtifinder.com/type/${mbtiType.code}`;
+    const testUrl = "https://mbtifinder.com/test";
+    const ok = await shareToKakao({
+      title: `나의 MBTI는 ${mbtiType.code} (${mbtiType.title})`,
+      description: mbtiType.subtitle || `당신의 MBTI 유형은 무엇인가요? 지금 64문항 검사로 확인해보세요!`,
+      imageUrl: buildResultOgUrl("MBTI 성격유형 검사", `${mbtiType.code} ${mbtiType.title}`, mbtiType.subtitle),
+      linkUrl: typeUrl,
+      buttons: [
+        { title: "유형 설명 보기", url: typeUrl },
+        { title: "나도 검사하기", url: testUrl },
+      ],
+    });
+    if (ok) return;
+
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      try {
+        await navigator.share({
+          title: `MBTI 성격유형: ${mbtiType.code}(${mbtiType.title})`,
+          text: `나의 MBTI 성격유형은 ${mbtiType.code}(${mbtiType.title})입니다! 당신도 확인해보세요!`,
+          url: testUrl,
+        });
+        return;
+      } catch (err) {
+        if ((err as DOMException)?.name === "AbortError") return;
+      }
+    }
+    handleShare("copy");
+  };
 
   const handleShare = (platform: string) => {
     const currentUrl = "https://mbtifinder.com/test";
@@ -280,6 +313,13 @@ export default function ResultCard({ mbtiType, breakdown, onRestart, onShare }: 
         <div className="text-center space-y-4 mt-8">
           <h3 className="text-base font-bold text-neutral-600">🔥 내 결과 친구들에게 공유하기</h3>
           <div className="flex justify-center gap-3 flex-wrap">
+            <Button
+              type="button"
+              onClick={() => void handleKakaoShare()}
+              className="bg-[#FEE500] text-[#191919] px-6 h-12 rounded-2xl hover:bg-[#FEE500]/90 transition-all shadow-md font-bold"
+            >
+              <MessageCircle size={17} className="mr-2" /> 카카오톡
+            </Button>
             {canShare && (
               <Button
                 type="button"

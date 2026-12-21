@@ -12,6 +12,7 @@ import { ShareButtons } from "@/components/ShareButtons";
 import { ResultImageCard } from "@/components/ResultImageCard";
 import RelatedTests from "@/components/RelatedTests";
 import { IS_ADSENSE_REVIEW_MODE } from "@/lib/siteConfig";
+import { buildResultOgUrl } from "@/lib/kakaoShare";
 import { ArrowLeft, Check, RotateCcw } from "lucide-react";
 
 export default function DrunkClient({ availableTests = [] }: { availableTests?: any[] }) {
@@ -165,6 +166,12 @@ export default function DrunkClient({ availableTests = [] }: { availableTests?: 
                   title={`나 술 취했나? 결과: ${result.title}`}
                   shareText={`나의 현재 취함 상태는 '${result.title}'! ${result.memeText} 👉`}
                   url="https://mbtifinder.com/drunk"
+                  kakao={{
+                    imageUrl: buildResultOgUrl("나 술 취했나? 자가진단", result.title, result.subtitle),
+                    description: result.memeText,
+                    ctaUrl: "https://mbtifinder.com/drunk",
+                    ctaTitle: "나도 해보기",
+                  }}
                 />
 
                 <div className="flex flex-col sm:flex-row gap-3 pt-4">

@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ShareButtons } from "@/components/ShareButtons";
+import { buildCompatibilityOgUrl } from "@/lib/kakaoShare";
 import { IS_ALL_COMPATIBILITY_INDEXED } from "@/lib/siteConfig";
 import {
   CURATED_PAIR_KEYS,
@@ -306,13 +307,19 @@ export default async function CompatibilityDetailPage({
             title={`${report.codeA} ✕ ${report.codeB} MBTI 궁합 (${report.score}점)`}
             shareText={`${report.codeA}와 ${report.codeB} 궁합은 ${report.score}점(${report.tierLabel})! ${report.headline} 👉`}
             url={`https://mbtifinder.com/compatibility/${report.pairKey}`}
+            kakao={{
+              imageUrl: buildCompatibilityOgUrl(report.codeA, report.codeB, report.score, report.tierLabel),
+              description: report.headline,
+              ctaUrl: "https://mbtifinder.com/test",
+              ctaTitle: "내 MBTI 검사하기",
+            }}
           />
 
           {/* 각 유형 상세 가이드 & 검사 CTA */}
           <section className="bg-gradient-to-br from-neutral-900 to-neutral-800 text-white rounded-3xl p-8 flex flex-col sm:flex-row items-center justify-between gap-6">
             <div>
               <div className="inline-flex items-center text-xs font-bold text-pink-300 mb-2">
-                <Sparkles size={14} className="mr-1.5" /> 무료 60문항 MBTI 검사
+                <Sparkles size={14} className="mr-1.5" /> 무료 64문항 MBTI 검사
               </div>
               <h2 className="text-2xl font-bold mb-1">내 진짜 MBTI가 궁금하다면?</h2>
               <p className="text-sm text-neutral-300">

@@ -30,3 +30,10 @@ export const DUMMY_AD_SLOTS = new Set([
   '4325732101',
   '7890123456',
 ]);
+
+/**
+ * Kakao JavaScript SDK 앱 키 (브라우저 공개 키).
+ * Vercel 환경변수 NEXT_PUBLIC_KAKAO_JS_KEY로 재정의 가능.
+ */
+export const KAKAO_JS_KEY =
+  process.env.NEXT_PUBLIC_KAKAO_JS_KEY || '2e76e7c9579cdfc65c4d52c72a6d6c4b';
