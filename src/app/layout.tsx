@@ -43,13 +43,8 @@ const jsonLdWebSite = {
   '@type': 'WebSite',
   name: 'MBTI Finder',
   url: 'https://mbtifinder.com',
-  description: '대한민국 1위 심리테스트 플랫폼. MBTI, 연애, 성향 테스트를 무료로 즐겨보세요.',
+  description: '무료 64문항 MBTI 검사와 연애·성향 심리테스트, 16유형 백과와 궁합 분석을 제공하는 MBTI Finder.',
   inLanguage: 'ko',
-  potentialAction: {
-    '@type': 'SearchAction',
-    target: 'https://mbtifinder.com/blog?q={search_term_string}',
-    'query-input': 'required name=search_term_string',
-  },
 };
 
 export default async function RootLayout({

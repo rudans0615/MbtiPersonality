@@ -6,6 +6,8 @@ import { CURATED_PAIR_KEYS, getAllCanonicalPairs } from '@/lib/customTests/mbtiC
 
 export const revalidate = 3600;
 
+const CONTENT_UPDATED = new Date('2026-12-21');
+
 function parseKoreanDate(dateStr?: string | null): Date {
   if (!dateStr) return new Date('2026-09-01');
   const m = dateStr.match(/(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일/);
@@ -23,22 +25,27 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   const availableTests = (activeTests || []).filter((t: any) => t.is_available !== false);
 
+  const latestPostDate = (activeBlogPosts || []).reduce<Date>((latest, post) => {
+    const d = parseKoreanDate(post.date);
+    return d > latest ? d : latest;
+  }, CONTENT_UPDATED);
+
   const staticPages: MetadataRoute.Sitemap = [
-    { url: baseUrl, lastModified: new Date(), changeFrequency: 'daily', priority: 1.0 },
+    { url: baseUrl, lastModified: latestPostDate, changeFrequency: 'daily', priority: 1.0 },
     { url: `${baseUrl}/test`, lastModified: new Date('2026-09-12'), changeFrequency: 'weekly', priority: 0.9 },
-    { url: `${baseUrl}/type`, lastModified: new Date(), changeFrequency: 'weekly', priority: 0.9 },
-    { url: `${baseUrl}/compatibility`, lastModified: new Date(), changeFrequency: 'weekly', priority: 0.9 },
-    { url: `${baseUrl}/blog`, lastModified: new Date(), changeFrequency: 'weekly', priority: 0.8 },
-    { url: `${baseUrl}/about`, lastModified: new Date(), changeFrequency: 'monthly', priority: 0.5 },
+    { url: `${baseUrl}/type`, lastModified: CONTENT_UPDATED, changeFrequency: 'weekly', priority: 0.9 },
+    { url: `${baseUrl}/compatibility`, lastModified: CONTENT_UPDATED, changeFrequency: 'weekly', priority: 0.9 },
+    { url: `${baseUrl}/blog`, lastModified: latestPostDate, changeFrequency: 'weekly', priority: 0.8 },
+    { url: `${baseUrl}/about`, lastModified: CONTENT_UPDATED, changeFrequency: 'monthly', priority: 0.5 },
     { url: `${baseUrl}/contact`, lastModified: new Date('2026-09-12'), changeFrequency: 'monthly', priority: 0.4 },
-    { url: `${baseUrl}/privacy`, lastModified: new Date(), changeFrequency: 'yearly', priority: 0.3 },
+    { url: `${baseUrl}/privacy`, lastModified: CONTENT_UPDATED, changeFrequency: 'yearly', priority: 0.3 },
     { url: `${baseUrl}/terms`, lastModified: new Date('2025-06-27'), changeFrequency: 'yearly', priority: 0.3 },
   ];
 
   // 16가지 MBTI 유형 백과 페이지
   const typePages: MetadataRoute.Sitemap = Object.keys(mbtiTypes).map((code) => ({
     url: `${baseUrl}/type/${code}`,
-    lastModified: new Date(),
+    lastModified: CONTENT_UPDATED,
     changeFrequency: 'monthly' as const,
     priority: 0.8,
   }));
@@ -49,7 +56,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     .filter((test) => test.href && !seenUrls.has(`${baseUrl}${test.href}`))
     .map((test) => ({
       url: `${baseUrl}${test.href}`,
-      lastModified: new Date(),
+      lastModified: CONTENT_UPDATED,
       changeFrequency: 'weekly' as const,
       priority: 0.8,
     }));
@@ -66,7 +73,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const pairKeys = IS_ALL_COMPATIBILITY_INDEXED ? getAllCanonicalPairs() : CURATED_PAIR_KEYS;
   const compatibilityPages: MetadataRoute.Sitemap = pairKeys.map((pair) => ({
     url: `${baseUrl}/compatibility/${pair}`,
-    lastModified: new Date(),
+    lastModified: CONTENT_UPDATED,
     changeFrequency: 'monthly' as const,
     priority: 0.8,
   }));
