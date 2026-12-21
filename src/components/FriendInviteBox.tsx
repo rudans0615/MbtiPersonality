@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { Heart, Copy, MessageCircle, Share2 } from "lucide-react";
 import { buildInviteOgUrl, shareToKakao } from "@/lib/kakaoShare";
+import { withShareUtm } from "@/lib/shareUtm";
 import { SITE_URL } from "@/lib/siteConfig";
 
 interface FriendInviteBoxProps {
@@ -31,7 +32,7 @@ export function FriendInviteBox({ myCode, myTitle }: FriendInviteBoxProps) {
   };
 
   const handleCopyInvite = async () => {
-    const url = buildInviteUrl();
+    const url = withShareUtm(buildInviteUrl(), "copy", "mbti_invite");
     const message = `${buildShareText()}\n${url}`;
 
     if (typeof window !== "undefined" && (window as any).gtag) {
@@ -57,7 +58,7 @@ export function FriendInviteBox({ myCode, myTitle }: FriendInviteBoxProps) {
   };
 
   const handleNativeShare = async () => {
-    const url = buildInviteUrl();
+    const url = withShareUtm(buildInviteUrl(), "native", "mbti_invite");
     const text = buildShareText();
     if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
       try {
@@ -77,7 +78,7 @@ export function FriendInviteBox({ myCode, myTitle }: FriendInviteBoxProps) {
 
   const handleKakaoInvite = async () => {
     const trimmed = nickname.trim().slice(0, 12);
-    const url = buildInviteUrl();
+    const url = withShareUtm(buildInviteUrl(), "kakao", "mbti_invite");
     const who = trimmed ? `${trimmed}(${myCode})` : `나(${myCode})`;
 
     if (typeof window !== "undefined" && (window as any).gtag) {

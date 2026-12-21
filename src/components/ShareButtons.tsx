@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { Check, Instagram, Link2, MessageCircle, Share2 } from "lucide-react";
 import { shareToKakao } from "@/lib/kakaoShare";
+import { campaignFromUrl, withShareUtm, type ShareSource } from "@/lib/shareUtm";
 import { SITE_URL } from "@/lib/siteConfig";
 
 interface ShareButtonsKakaoConfig {
@@ -17,13 +18,17 @@ interface ShareButtonsProps {
   title: string;
   shareText: string;
   url: string;
+  campaign?: string;
   kakao?: ShareButtonsKakaoConfig;
 }
 
-export function ShareButtons({ title, shareText, url, kakao }: ShareButtonsProps) {
+export function ShareButtons({ title, shareText, url, campaign, kakao }: ShareButtonsProps) {
   const { toast } = useToast();
   const [canShare, setCanShare] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const utmCampaign = campaign || campaignFromUrl(url);
+  const tag = (source: ShareSource, content?: string) =>
+    withShareUtm(url, source, utmCampaign, content);
 
   useEffect(() => {
     setCanShare(typeof navigator.share === "function");
@@ -38,19 +43,23 @@ export function ShareButtons({ title, shareText, url, kakao }: ShareButtonsProps
     const imageUrl =
       kakao?.imageUrl ||
       `${SITE_URL}/api/og?mode=result&testTitle=${encodeURIComponent(title)}&resultTitle=${encodeURIComponent(shareText.slice(0, 40))}`;
+    const resultUrl = tag("kakao", "result");
     const buttons =
       kakao?.ctaUrl && kakao.ctaUrl !== url
         ? [
-            { title: "결과 보기", url },
-            { title: kakao.ctaTitle || "나도 테스트하기", url: kakao.ctaUrl },
+            { title: "결과 보기", url: resultUrl },
+            {
+              title: kakao.ctaTitle || "나도 테스트하기",
+              url: withShareUtm(kakao.ctaUrl, "kakao", utmCampaign, "cta"),
+            },
           ]
-        : [{ title: kakao?.ctaTitle || "결과 보기", url }];
+        : [{ title: kakao?.ctaTitle || "결과 보기", url: resultUrl }];
 
     const ok = await shareToKakao({
       title,
       description: kakao?.description || shareText,
       imageUrl,
-      linkUrl: url,
+      linkUrl: resultUrl,
       buttons,
     });
 
@@ -58,7 +67,7 @@ export function ShareButtons({ title, shareText, url, kakao }: ShareButtonsProps
 
     if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
       try {
-        await navigator.share({ title, text: shareText, url });
+        await navigator.share({ title, text: shareText, url: tag("kakao") });
         return;
       } catch (err) {
         if ((err as DOMException)?.name === "AbortError") return;
@@ -76,7 +85,6 @@ export function ShareButtons({ title, shareText, url, kakao }: ShareButtonsProps
       });
     }
 
-    const encodedUrl = encodeURIComponent(url);
     const encodedText = encodeURIComponent(shareText);
 
     if (platform === "native" && "share" in navigator && navigator.share) {
@@ -84,7 +92,7 @@ export function ShareButtons({ title, shareText, url, kakao }: ShareButtonsProps
         .share({
           title,
           text: shareText,
-          url,
+          url: tag("native"),
         })
         .catch(() => {});
       return;
@@ -93,7 +101,7 @@ export function ShareButtons({ title, shareText, url, kakao }: ShareButtonsProps
     switch (platform) {
       case "twitter":
         window.open(
-          `https://twitter.com/intent/tweet?text=${encodedText}&url=${encodedUrl}`,
+          `https://twitter.com/intent/tweet?text=${encodedText}&url=${encodeURIComponent(tag("x"))}`,
           "_blank",
           "width=600,height=400"
         );
@@ -111,7 +119,9 @@ export function ShareButtons({ title, shareText, url, kakao }: ShareButtonsProps
   };
 
   const copyToClipboard = (type = "copy") => {
-    const shareMessage = `${shareText}\n\n${url}`;
+    const source: ShareSource =
+      type === "kakao" ? "kakao" : type === "instagram" ? "instagram" : "copy";
+    const shareMessage = `${shareText}\n\n${tag(source)}`;
 
     let toastTitle = "링크가 복사되었습니다!";
     let toastDesc = "테스트 결과를 친구들과 공유해보세요.";

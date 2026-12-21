@@ -276,6 +276,76 @@ export async function fetchUtmPerformance(days = 30) {
   }
 }
 
+export async function fetchShareReferralPerformance(days = 30) {
+  try {
+    const propertyId = process.env.GA4_PROPERTY_ID || DEFAULT_PROPERTY_ID;
+    const accessToken = await getAccessToken();
+    const dateRanges = [{ startDate: `${days}daysAgo`, endDate: 'today' }];
+    const shareFilter = {
+      filter: { fieldName: 'sessionMedium', stringFilter: { matchType: 'EXACT', value: 'share' } },
+    };
+    const [sessionsRes, convRes] = await Promise.all([
+      runGA4Report(propertyId, accessToken, {
+        dateRanges,
+        dimensions: [{ name: 'sessionSource' }, { name: 'sessionCampaignName' }],
+        metrics: [{ name: 'sessions' }, { name: 'activeUsers' }, { name: 'engagedSessions' }],
+        dimensionFilter: shareFilter,
+        limit: 100,
+      }),
+      runGA4Report(propertyId, accessToken, {
+        dateRanges,
+        dimensions: [{ name: 'sessionSource' }, { name: 'sessionCampaignName' }],
+        metrics: [{ name: 'eventCount' }],
+        dimensionFilter: {
+          andGroup: {
+            expressions: [
+              shareFilter,
+              {
+                filter: {
+                  fieldName: 'eventName',
+                  stringFilter: { matchType: 'EXACT', value: 'test_completed' },
+                },
+              },
+            ],
+          },
+        },
+        limit: 100,
+      }),
+    ]);
+    const map = new Map();
+    const blank = (source, campaign) => ({
+      source,
+      campaign,
+      sessions: 0,
+      users: 0,
+      engagedSessions: 0,
+      completions: 0,
+    });
+    for (const r of sessionsRes.rows || []) {
+      const source = r.dimensionValues?.[0]?.value || '(not set)';
+      const campaign = r.dimensionValues?.[1]?.value || '(not set)';
+      map.set(`${source}::${campaign}`, {
+        ...blank(source, campaign),
+        sessions: Number(r.metricValues?.[0]?.value || 0),
+        users: Number(r.metricValues?.[1]?.value || 0),
+        engagedSessions: Number(r.metricValues?.[2]?.value || 0),
+      });
+    }
+    for (const r of convRes.rows || []) {
+      const source = r.dimensionValues?.[0]?.value || '(not set)';
+      const campaign = r.dimensionValues?.[1]?.value || '(not set)';
+      const key = `${source}::${campaign}`;
+      const existing = map.get(key) || blank(source, campaign);
+      existing.completions += Number(r.metricValues?.[0]?.value || 0);
+      map.set(key, existing);
+    }
+    return Array.from(map.values()).sort((a, b) => b.sessions - a.sessions);
+  } catch (err) {
+    console.warn('[ga4Reporter] fetchShareReferralPerformance failed:', err.message);
+    return [];
+  }
+}
+
 export async function sendGA4Report(bot, openai, chatId, days = 7) {
   try {
     await bot.sendMessage(chatId, `📊 최근 ${days}일 GA4 성과 데이터를 집계 중입니다...`);
@@ -306,6 +376,7 @@ export async function sendGA4Report(bot, openai, chatId, days = 7) {
       `🎯 테스트·바이럴 전환 이벤트:`,
       `  • 검사 시작: ${events.test_started}회 | 완료: ${events.test_completed}회 (완료율 ${completionRate})`,
       `  • 결과 공유: ${events.share_clicked}회 | 2인 초대 복사: ${events.invite_link_copied}회`,
+      `  • 공유율(공유 클릭 ÷ 완료): ${events.test_completed > 0 ? Math.round((events.share_clicked / events.test_completed) * 100) + '%' : '-'}`,
       ``,
       `🔥 인기 페이지 TOP ${topPages.length}:`,
       pagesLines,
@@ -322,6 +393,18 @@ export async function sendGA4Report(bot, openai, chatId, days = 7) {
       for (const u of utmPerf.slice(0, 5)) {
         reportLines.push(
           `  • ${u.campaign}/${u.variant}: ${u.sessions}세션 · ${u.users}명 · 참여 ${u.engagedSessions} · 완료 ${u.completions}`
+        );
+      }
+    }
+
+    const sharePerf = await fetchShareReferralPerformance(30);
+    reportLines.push('', '💬 결과 공유 링크 유입(30일, utm_medium=share):');
+    if (sharePerf.length === 0) {
+      reportLines.push('  아직 공유 링크 유입 없음 — 카카오톡·링크 공유가 쌓이면 표시됩니다');
+    } else {
+      for (const s of sharePerf.slice(0, 6)) {
+        reportLines.push(
+          `  • ${s.source}/${s.campaign}: ${s.sessions}세션 · ${s.users}명 · 참여 ${s.engagedSessions} · 완료 ${s.completions}`
         );
       }
     }

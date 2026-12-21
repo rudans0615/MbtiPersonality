@@ -12,6 +12,7 @@ import { FriendInviteBox } from "@/components/FriendInviteBox";
 import { ResultImageCard } from "@/components/ResultImageCard";
 import { IS_ADSENSE_REVIEW_MODE } from "@/lib/siteConfig";
 import { buildResultOgUrl, shareToKakao } from "@/lib/kakaoShare";
+import { withShareUtm } from "@/lib/shareUtm";
 import {
   ArrowRight,
   BookOpen,
@@ -44,14 +45,15 @@ export default function ResultCard({ mbtiType, breakdown, onRestart, onShare }: 
     onShare("kakao");
     const typeUrl = `https://mbtifinder.com/type/${mbtiType.code}`;
     const testUrl = "https://mbtifinder.com/test";
+    const taggedTypeUrl = withShareUtm(typeUrl, "kakao", "mbti", "type");
     const ok = await shareToKakao({
       title: `나의 MBTI는 ${mbtiType.code} (${mbtiType.title})`,
       description: mbtiType.subtitle || `당신의 MBTI 유형은 무엇인가요? 지금 64문항 검사로 확인해보세요!`,
       imageUrl: buildResultOgUrl("MBTI 성격유형 검사", `${mbtiType.code} ${mbtiType.title}`, mbtiType.subtitle),
-      linkUrl: typeUrl,
+      linkUrl: taggedTypeUrl,
       buttons: [
-        { title: "유형 설명 보기", url: typeUrl },
-        { title: "나도 검사하기", url: testUrl },
+        { title: "유형 설명 보기", url: taggedTypeUrl },
+        { title: "나도 검사하기", url: withShareUtm(testUrl, "kakao", "mbti", "cta") },
       ],
     });
     if (ok) return;
@@ -61,7 +63,7 @@ export default function ResultCard({ mbtiType, breakdown, onRestart, onShare }: 
         await navigator.share({
           title: `MBTI 성격유형: ${mbtiType.code}(${mbtiType.title})`,
           text: `나의 MBTI 성격유형은 ${mbtiType.code}(${mbtiType.title})입니다! 당신도 확인해보세요!`,
-          url: testUrl,
+          url: withShareUtm(testUrl, "kakao", "mbti"),
         });
         return;
       } catch (err) {
@@ -80,14 +82,14 @@ export default function ResultCard({ mbtiType, breakdown, onRestart, onShare }: 
         .share({
           title: `MBTI 성격유형: ${mbtiType.code}(${mbtiType.title})`,
           text: shareText,
-          url: currentUrl,
+          url: withShareUtm(currentUrl, "native", "mbti", "result"),
         })
         .catch(() => {});
       return;
     }
 
     if (platform === "copy") {
-      const shareMessage = `${shareText}\n\n${currentUrl}`;
+      const shareMessage = `${shareText}\n\n${withShareUtm(currentUrl, "copy", "mbti", "result")}`;
       if (navigator.clipboard && window.isSecureContext) {
         navigator.clipboard
           .writeText(shareMessage)

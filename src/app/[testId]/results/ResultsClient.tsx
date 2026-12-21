@@ -21,7 +21,12 @@ function ResultsContent({ testId, testInfo, allKeys, resultsData, qLen, scoring,
   const query = searchParams.toString();
   useEffect(() => {
     const eventKey = JSON.stringify([testId, query]);
-    if (resultKey && !reported.current.has(eventKey) && typeof window.gtag === 'function') {
+    if (
+      resultKey &&
+      !reported.current.has(eventKey) &&
+      typeof window.gtag === 'function' &&
+      searchParams.get('utm_medium') !== 'share'
+    ) {
       reported.current.add(eventKey);
       window.gtag('event', 'test_completed', { test_id: testId, questions_count: qLen });
     }
