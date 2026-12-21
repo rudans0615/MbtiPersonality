@@ -2,7 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { mbtiTypes } from "@/lib/customTests/mbtiTypes";
-import { toCanonicalPair } from "@/lib/customTests/mbtiCompatibility";
+import { toCanonicalPair, type MBTICode } from "@/lib/customTests/mbtiCompatibility";
+import {
+  MBTI_VIRAL_ONELINERS,
+  buildMbtiOgUrl,
+  getMbtiCharacterSrc,
+  getMbtiGroupTheme,
+  serializeBreakdownToP,
+} from "@/lib/customTests/mbtiViralMeta";
 import { getBlogPosts } from "@/lib/queries";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, ArrowRight, Briefcase, Heart, Lightbulb, Sparkles, CheckCircle2, AlertCircle } from "lucide-react";
@@ -38,12 +45,11 @@ export async function generateMetadata({
     return { title: "유형을 찾을 수 없습니다", robots: { index: false, follow: false } };
   }
 
-  const ogUrl = `/api/og?${new URLSearchParams({
-    mode: "result",
-    testTitle: "MBTI 16가지 성격유형 백과",
-    resultTitle: `${data.code} · ${data.title}`,
-    subtitle: data.subtitle,
-  }).toString()}`;
+  const ogUrl = buildMbtiOgUrl({
+    code: upper,
+    p: serializeBreakdownToP(null, upper),
+    layoutType: "share",
+  });
 
   return {
     title: `${data.code} (${data.title}) 특징·연애·직장·궁합 총정리`,
@@ -118,18 +124,31 @@ export default async function MbtiTypeDetailPage({
 
         {/* Hero Card */}
         <header className="bg-white rounded-3xl border border-neutral-200 shadow-sm p-8 md:p-10 mb-8 text-center">
-          <div className="inline-flex items-center justify-center w-24 h-24 rounded-full bg-gradient-to-br from-pink-100 via-purple-100 to-indigo-100 text-5xl mb-5 shadow-inner">
-            {data.emoji}
-          </div>
+          <img
+            src={getMbtiCharacterSrc(upper)}
+            alt={`${data.code} ${data.title} 캐릭터`}
+            width={144}
+            height={144}
+            className="w-32 h-32 md:w-36 md:h-36 rounded-3xl object-cover mx-auto mb-5 shadow-md border-4 border-white"
+          />
           <div className="text-sm font-bold tracking-widest text-primary uppercase mb-2">
             MBTI 성격유형 가이드
           </div>
           <h1 className="text-3xl md:text-5xl font-extrabold text-neutral-900 mb-3 tracking-tight">
             {data.code} · {data.title}
           </h1>
-          <p className="text-lg md:text-xl text-neutral-600 max-w-2xl mx-auto leading-relaxed">
+          <p className="text-lg md:text-xl text-neutral-600 max-w-2xl mx-auto leading-relaxed mb-4">
             {data.subtitle}
           </p>
+          <span
+            className="inline-block text-sm md:text-base font-bold px-4 py-2 rounded-2xl break-keep"
+            style={{
+              backgroundColor: getMbtiGroupTheme(upper).pastelBg,
+              color: getMbtiGroupTheme(upper).badgeText,
+            }}
+          >
+            “{MBTI_VIRAL_ONELINERS[upper as MBTICode]}”
+          </span>
         </header>
 
         <article className="space-y-8">

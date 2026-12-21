@@ -1,9 +1,37 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import { ImageResponse } from 'next/og';
 import { NextRequest } from 'next/server';
 import { getTestById } from '@/lib/queries';
 import { mbtiTypes } from '@/lib/customTests/mbtiTypes';
+import { isValidMbtiCode, type MBTICode } from '@/lib/customTests/mbtiCompatibility';
+import {
+  MBTI_VIRAL_ONELINERS,
+  countBorderlineAxes,
+  getMbtiGroupTheme,
+  getMbtiShortTitle,
+  parseBreakdownFromParams,
+  sanitizeNickname,
+} from '@/lib/customTests/mbtiViralMeta';
 
 export const dynamic = 'force-dynamic';
+
+async function loadMbtiAvatarDataUri(code: string, requestUrl: string): Promise<string | null> {
+  try {
+    const filePath = path.join(process.cwd(), 'public', 'og', 'types', `${code}.jpg`);
+    const buf = await fs.readFile(filePath);
+    return `data:image/jpeg;base64,${buf.toString('base64')}`;
+  } catch {
+    try {
+      const res = await fetch(new URL(`/og/types/${code}.jpg`, requestUrl));
+      if (!res.ok) return null;
+      const arr = await res.arrayBuffer();
+      return `data:image/jpeg;base64,${Buffer.from(arr).toString('base64')}`;
+    } catch {
+      return null;
+    }
+  }
+}
 
 async function loadKoreanFont(text: string): Promise<ArrayBuffer | null> {
   try {
@@ -44,6 +72,465 @@ export async function GET(request: NextRequest) {
     } else if (layoutType === 'feed') {
       width = 1080;
       height = 1080;
+    }
+
+    // 0. MBTI 개인 결과 공유 카드 (1200x630 & 스토리 1080x1920)
+    if (mode === 'mbti') {
+      const rawCode = (searchParams.get('c') || 'INFP').toUpperCase();
+      const code: MBTICode = isValidMbtiCode(rawCode) ? rawCode : 'INFP';
+      const pRaw = searchParams.get('p');
+      const nick = sanitizeNickname(searchParams.get('n'));
+      const breakdown = parseBreakdownFromParams(code, pRaw);
+      const borderlineCount = countBorderlineAxes(breakdown);
+      const theme = getMbtiGroupTheme(code);
+      const shortTitle = getMbtiShortTitle(code);
+      const oneLiner = MBTI_VIRAL_ONELINERS[code];
+      const strengths = (mbtiTypes[code]?.strengths || []).slice(0, 2);
+      const avatarUri = await loadMbtiAvatarDataUri(code, request.url);
+
+      const axesRows = [breakdown.EI, breakdown.SN, breakdown.TF, breakdown.JP].map((axis) => {
+        const firstWins = axis.winner === axis.first;
+        const winLetter = firstWins ? axis.first : axis.second;
+        const winPct = firstWins ? axis.firstPercent : axis.secondPercent;
+        const loseLetter = firstWins ? axis.second : axis.first;
+        const losePct = firstWins ? axis.secondPercent : axis.firstPercent;
+        return {
+          key: `${axis.first}${axis.second}`,
+          winLetter,
+          winPct,
+          loseLetter,
+          losePct,
+          isBorderline: axis.isBorderline,
+        };
+      });
+
+      const ownerBadge = nick ? `${nick}님의 MBTI` : `나의 MBTI · ${theme.label}`;
+      const rightTag = borderlineCount >= 2 ? '희귀 하이브리드' : theme.label;
+      const footerCta = '나와 궁합 보기 →';
+      const storyCaption = '반박하려고 했는데 할 말이 없음 · mbtifinder.com';
+      const brandText = 'mbtifinder.com';
+      const allText = [
+        ownerBadge,
+        rightTag,
+        code,
+        shortTitle,
+        oneLiner,
+        footerCta,
+        storyCaption,
+        brandText,
+        '반반',
+        'EISNTFJP0123456789%',
+        ...strengths,
+      ].join('');
+      const fontData = await loadKoreanFont(allText);
+
+      if (layoutType === 'story') {
+        return new ImageResponse(
+          (
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                width: '100%',
+                height: '100%',
+                backgroundColor: theme.pastelBg,
+                fontFamily: fontData ? '"Noto Sans KR", sans-serif' : 'sans-serif',
+                padding: '230px 72px 290px 72px',
+              }}
+            >
+              {/* 상단 헤더 */}
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 18 }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      backgroundColor: '#ffffff',
+                      color: theme.badgeText,
+                      fontSize: 28,
+                      fontWeight: 700,
+                      padding: '10px 26px',
+                      borderRadius: 999,
+                      border: `2px solid ${theme.accent}33`,
+                    }}
+                  >
+                    {ownerBadge}
+                  </div>
+                  {borderlineCount >= 2 && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        backgroundColor: '#FEF3C7',
+                        color: '#92400E',
+                        fontSize: 24,
+                        fontWeight: 700,
+                        padding: '10px 22px',
+                        borderRadius: 999,
+                      }}
+                    >
+                      희귀 하이브리드
+                    </div>
+                  )}
+                </div>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'baseline',
+                    gap: 20,
+                    color: '#111827',
+                  }}
+                >
+                  <div style={{ display: 'flex', fontSize: 108, fontWeight: 700, letterSpacing: -2, lineHeight: 1 }}>
+                    {code}
+                  </div>
+                  <div style={{ display: 'flex', fontSize: 46, fontWeight: 700, color: theme.accent }}>
+                    {shortTitle}
+                  </div>
+                </div>
+              </div>
+
+              {/* 중앙 캐릭터 */}
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  width: 496,
+                  height: 496,
+                  borderRadius: 64,
+                  backgroundColor: '#ffffff',
+                  padding: 8,
+                  boxShadow: '0 24px 60px rgba(17,24,39,0.10)',
+                }}
+              >
+                {avatarUri ? (
+                  <img
+                    src={avatarUri}
+                    alt={code}
+                    width={480}
+                    height={480}
+                    style={{ width: 480, height: 480, objectFit: 'cover', borderRadius: 56 }}
+                  />
+                ) : (
+                  <div style={{ display: 'flex', fontSize: 140 }}>{mbtiTypes[code]?.emoji || '✨'}</div>
+                )}
+              </div>
+
+              {/* 중앙 하단 정보 카드 */}
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  width: '100%',
+                  backgroundColor: 'rgba(255,255,255,0.96)',
+                  borderRadius: 44,
+                  padding: '38px 46px',
+                  boxShadow: '0 18px 44px rgba(17,24,39,0.08)',
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'center',
+                    alignItems: 'center',
+                    backgroundColor: theme.pastelBg,
+                    color: '#1F2937',
+                    fontSize: 34,
+                    fontWeight: 700,
+                    padding: '20px 28px',
+                    borderRadius: 24,
+                    marginBottom: 28,
+                    textAlign: 'center',
+                  }}
+                >
+                  {`"${oneLiner}"`}
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 18, width: '100%' }}>
+                  {axesRows.map((row) => (
+                    <div key={row.key} style={{ display: 'flex', alignItems: 'center', width: '100%', gap: 18 }}>
+                      <div
+                        style={{
+                          display: 'flex',
+                          width: 112,
+                          fontSize: 28,
+                          fontWeight: 700,
+                          color: '#111827',
+                          justifyContent: 'flex-start',
+                        }}
+                      >
+                        {`${row.winLetter} ${row.winPct}%`}
+                      </div>
+                      <div
+                        style={{
+                          display: 'flex',
+                          flex: 1,
+                          height: 24,
+                          borderRadius: 999,
+                          backgroundColor: '#F3F4F6',
+                          overflow: 'hidden',
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: 'flex',
+                            width: `${row.winPct}%`,
+                            height: '100%',
+                            borderRadius: 999,
+                            backgroundColor: theme.accent,
+                          }}
+                        />
+                      </div>
+                      <div
+                        style={{
+                          display: 'flex',
+                          width: 96,
+                          fontSize: 22,
+                          fontWeight: 700,
+                          color: row.isBorderline ? '#D97706' : '#6B7280',
+                          justifyContent: 'flex-end',
+                        }}
+                      >
+                        {row.isBorderline ? '반반' : `${row.loseLetter} ${row.losePct}%`}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {strengths.length > 0 && (
+                  <div style={{ display: 'flex', justifyContent: 'center', gap: 14, marginTop: 26 }}>
+                    {strengths.map((s) => (
+                      <div
+                        key={s}
+                        style={{
+                          display: 'flex',
+                          backgroundColor: theme.badgeBg,
+                          color: theme.badgeText,
+                          fontSize: 24,
+                          fontWeight: 700,
+                          padding: '10px 24px',
+                          borderRadius: 999,
+                        }}
+                      >
+                        {`#${s}`}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* 하단 캡션 / 링크 스티커 존 */}
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  width: '100%',
+                  border: `3px dashed ${theme.accent}66`,
+                  backgroundColor: 'rgba(255,255,255,0.72)',
+                  borderRadius: 28,
+                  padding: '22px 32px',
+                  fontSize: 26,
+                  fontWeight: 700,
+                  color: '#374151',
+                }}
+              >
+                {storyCaption}
+              </div>
+            </div>
+          ),
+          {
+            width: 1080,
+            height: 1920,
+            fonts: fontData ? [{ name: 'Noto Sans KR', data: fontData, weight: 700, style: 'normal' }] : [],
+          }
+        );
+      }
+
+      // 기본 1200x630 공유 카드 (카카오톡 피드 / OG)
+      return new ImageResponse(
+        (
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              width: '100%',
+              height: '100%',
+              backgroundColor: theme.pastelBg,
+              fontFamily: fontData ? '"Noto Sans KR", sans-serif' : 'sans-serif',
+              padding: '36px',
+              gap: '28px',
+            }}
+          >
+            {/* 좌측 42% 캐릭터 존 */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                width: 452,
+                height: 558,
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  width: 432,
+                  height: 432,
+                  borderRadius: 54,
+                  backgroundColor: '#ffffff',
+                  padding: 6,
+                  boxShadow: '0 18px 42px rgba(17,24,39,0.10)',
+                }}
+              >
+                {avatarUri ? (
+                  <img
+                    src={avatarUri}
+                    alt={code}
+                    width={420}
+                    height={420}
+                    style={{ width: 420, height: 420, objectFit: 'cover', borderRadius: 48 }}
+                  />
+                ) : (
+                  <div style={{ display: 'flex', fontSize: 120 }}>{mbtiTypes[code]?.emoji || '✨'}</div>
+                )}
+              </div>
+            </div>
+
+            {/* 우측 58% 정보 패널 */}
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                width: 648,
+                height: 558,
+                backgroundColor: '#ffffff',
+                borderRadius: 40,
+                padding: '34px 44px',
+                boxShadow: '0 14px 36px rgba(17,24,39,0.06)',
+              }}
+            >
+              {/* 상단 배지 */}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    backgroundColor: theme.badgeBg,
+                    color: theme.badgeText,
+                    fontSize: 22,
+                    fontWeight: 700,
+                    padding: '8px 20px',
+                    borderRadius: 999,
+                  }}
+                >
+                  {ownerBadge}
+                </div>
+                <div
+                  style={{
+                    display: 'flex',
+                    backgroundColor: borderlineCount >= 2 ? '#FEF3C7' : '#F3F4F6',
+                    color: borderlineCount >= 2 ? '#92400E' : '#4B5563',
+                    fontSize: 20,
+                    fontWeight: 700,
+                    padding: '8px 18px',
+                    borderRadius: 999,
+                  }}
+                >
+                  {rightTag}
+                </div>
+              </div>
+
+              {/* 코드 + 유형명 + 한줄평 */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: 18 }}>
+                  <div style={{ display: 'flex', fontSize: 84, fontWeight: 700, color: '#111827', lineHeight: 1, letterSpacing: -2 }}>
+                    {code}
+                  </div>
+                  <div style={{ display: 'flex', fontSize: 36, fontWeight: 700, color: theme.accent }}>
+                    {shortTitle}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', fontSize: 27, fontWeight: 700, color: '#374151', lineHeight: 1.3 }}>
+                  {`"${oneLiner}"`}
+                </div>
+              </div>
+
+              {/* 4축 퍼센트 막대 */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14, width: '100%' }}>
+                {axesRows.map((row) => (
+                  <div key={row.key} style={{ display: 'flex', alignItems: 'center', width: '100%', gap: 14 }}>
+                    <div style={{ display: 'flex', width: 92, fontSize: 24, fontWeight: 700, color: '#111827' }}>
+                      {`${row.winLetter} ${row.winPct}%`}
+                    </div>
+                    <div
+                      style={{
+                        display: 'flex',
+                        flex: 1,
+                        height: 20,
+                        borderRadius: 999,
+                        backgroundColor: '#F3F4F6',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          width: `${row.winPct}%`,
+                          height: '100%',
+                          borderRadius: 999,
+                          backgroundColor: theme.accent,
+                        }}
+                      />
+                    </div>
+                    <div
+                      style={{
+                        display: 'flex',
+                        width: 82,
+                        fontSize: 19,
+                        fontWeight: 700,
+                        color: row.isBorderline ? '#D97706' : '#6B7280',
+                        justifyContent: 'flex-end',
+                      }}
+                    >
+                      {row.isBorderline ? '반반' : `${row.loseLetter} ${row.losePct}%`}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* 하단 CTA + 브랜드 */}
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  width: '100%',
+                  paddingTop: 14,
+                  borderTop: '2px solid #F3F4F6',
+                }}
+              >
+                <div style={{ display: 'flex', fontSize: 23, fontWeight: 700, color: theme.accent }}>
+                  {footerCta}
+                </div>
+                <div style={{ display: 'flex', fontSize: 21, fontWeight: 700, color: '#9CA3AF' }}>
+                  {brandText}
+                </div>
+              </div>
+            </div>
+          </div>
+        ),
+        {
+          width: 1200,
+          height: 630,
+          fonts: fontData ? [{ name: 'Noto Sans KR', data: fontData, weight: 700, style: 'normal' }] : [],
+        }
+      );
     }
 
     // 1. 2인 궁합 공유 카드
