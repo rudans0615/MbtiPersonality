@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { Sparkles, BookOpen, Compass, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { getTests, getBlogPosts } from "@/lib/queries";
+import { getTests, getBlogPostSummaries } from "@/lib/queries";
 import { mbtiTypes } from "@/lib/customTests/mbtiTypes";
+import { getMbtiCharacterSrc } from "@/lib/customTests/mbtiViralMeta";
 import CategoryRowClient from "@/components/CategoryRowClient";
 
 export const revalidate = 60;
@@ -39,7 +40,7 @@ function toClientFormat(tests: any[]) {
 export default async function Home() {
   const [dbTests, dbPosts] = await Promise.all([
     getTests().catch(() => []),
-    getBlogPosts().catch(() => []),
+    getBlogPostSummaries().catch(() => []),
   ]);
 
   const allTests = toClientFormat(dbTests);
@@ -129,7 +130,15 @@ export default async function Home() {
                 href={`/type/${item.code}`}
                 className="p-3.5 rounded-2xl bg-neutral-50 border border-neutral-200/80 hover:border-primary hover:bg-white hover:shadow-md transition-all text-center group"
               >
-                <div className="text-2xl mb-1">{item.emoji}</div>
+                <img
+                  src={getMbtiCharacterSrc(item.code)}
+                  alt={`${item.code} ${item.title} 캐릭터`}
+                  width={56}
+                  height={56}
+                  loading="lazy"
+                  decoding="async"
+                  className="w-14 h-14 rounded-2xl object-cover mx-auto mb-2 border border-white shadow-sm group-hover:scale-105 transition-transform"
+                />
                 <div className="font-extrabold text-neutral-900 group-hover:text-primary text-sm">
                   {item.code}
                 </div>

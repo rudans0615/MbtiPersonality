@@ -1,3 +1,5 @@
+import { cache } from 'react';
+import { unstable_cache } from 'next/cache';
 import { supabase } from './supabase';
 
 // ===== 테스트 관련 쿼리 =====
@@ -63,18 +65,26 @@ export interface BlogPost {
   created_at: string;
 }
 
-/**
- * 전체 테스트 목록 가져오기 (홈 페이지용)
- */
-export async function getTests(): Promise<TestMeta[]> {
-  const { data, error } = await supabase
-    .from('tests')
-    .select('*')
-    .order('display_order', { ascending: true });
+export type BlogPostSummary = Omit<BlogPost, 'content'>;
 
-  if (error) throw error;
-  return data || [];
-}
+const fetchTestsCached = unstable_cache(
+  async (): Promise<TestMeta[]> => {
+    const { data, error } = await supabase
+      .from('tests')
+      .select('*')
+      .order('display_order', { ascending: true });
+
+    if (error) throw error;
+    return data || [];
+  },
+  ['tests-all'],
+  { revalidate: 300, tags: ['tests'] }
+);
+
+/**
+ * 전체 테스트 목록 가져오기 (동일 요청 cache + 교차 요청 5분 캐시)
+ */
+export const getTests = cache(async (): Promise<TestMeta[]> => fetchTestsCached());
 
 /**
  * 특정 테스트 메타 정보 가져오기
@@ -139,8 +149,29 @@ export async function getResultTypes(testId: string): Promise<Record<string, Res
   return result;
 }
 
+const fetchBlogPostSummariesCached = unstable_cache(
+  async (): Promise<BlogPostSummary[]> => {
+    const { data, error } = await supabase
+      .from('blog_posts')
+      .select('id, title, excerpt, date, read_time, tags, category, image_url, created_at')
+      .order('id', { ascending: false });
+
+    if (error) throw error;
+    return data || [];
+  },
+  ['blog-post-summaries'],
+  { revalidate: 300, tags: ['blog-posts'] }
+);
+
 /**
- * 전체 블로그 포스트 목록 (최신순)
+ * 블로그 목록·카드·사이트맵용 경량 요약 조회 (본문 content 제외, 5분 캐시)
+ */
+export const getBlogPostSummaries = cache(
+  async (): Promise<BlogPostSummary[]> => fetchBlogPostSummariesCached()
+);
+
+/**
+ * 전체 블로그 포스트 목록 (최신순, 본문 포함)
  */
 export async function getBlogPosts(): Promise<BlogPost[]> {
   const { data, error } = await supabase

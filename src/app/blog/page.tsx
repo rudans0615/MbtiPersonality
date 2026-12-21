@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { getBlogPosts } from '@/lib/queries';
+import { getBlogPostSummaries } from '@/lib/queries';
 import BlogClient from './BlogClient';
 
 export const revalidate = 300;
@@ -18,7 +18,7 @@ export default async function BlogPage({
   searchParams?: Promise<{ page?: string; category?: string; q?: string }>;
 }) {
   const params = searchParams ? await searchParams : {};
-  const posts = await getBlogPosts().catch((err) => {
+  const posts = await getBlogPostSummaries().catch((err) => {
     console.error('Failed to fetch blog posts from DB', err);
     return [];
   });

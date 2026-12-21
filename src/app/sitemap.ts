@@ -1,5 +1,5 @@
 import type { MetadataRoute } from 'next';
-import { getTests, getBlogPosts } from '@/lib/queries';
+import { getTests, getBlogPostSummaries } from '@/lib/queries';
 import { mbtiTypes } from '@/lib/customTests/mbtiTypes';
 import { IS_ALL_COMPATIBILITY_INDEXED } from '@/lib/siteConfig';
 import { CURATED_PAIR_KEYS, getAllCanonicalPairs } from '@/lib/customTests/mbtiCompatibility';
@@ -20,7 +20,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   const [activeTests, activeBlogPosts] = await Promise.all([
     getTests().catch(() => []),
-    getBlogPosts().catch(() => []),
+    getBlogPostSummaries().catch(() => []),
   ]);
 
   const availableTests = (activeTests || []).filter((t: any) => t.is_available !== false);

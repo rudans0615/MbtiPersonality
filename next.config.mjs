@@ -17,14 +17,14 @@ const nextConfig = {
     ];
   },
   images: {
-    domains: [
-      'api-gateway.coupang.com',
-      'thumbnail6.coupangcdn.com',
-      'thumbnail7.coupangcdn.com',
-      'thumbnail8.coupangcdn.com',
-      'thumbnail9.coupangcdn.com',
-      'thumbnail10.coupangcdn.com',
-      'image9.coupangcdn.com',
+    remotePatterns: [
+      { protocol: 'https', hostname: 'api-gateway.coupang.com' },
+      { protocol: 'https', hostname: 'thumbnail6.coupangcdn.com' },
+      { protocol: 'https', hostname: 'thumbnail7.coupangcdn.com' },
+      { protocol: 'https', hostname: 'thumbnail8.coupangcdn.com' },
+      { protocol: 'https', hostname: 'thumbnail9.coupangcdn.com' },
+      { protocol: 'https', hostname: 'thumbnail10.coupangcdn.com' },
+      { protocol: 'https', hostname: 'image9.coupangcdn.com' },
     ],
   },
 };

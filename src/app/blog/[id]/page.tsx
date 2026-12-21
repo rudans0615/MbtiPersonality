@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { getBlogPosts, getBlogPostById } from '@/lib/queries';
+import { getBlogPostSummaries, getBlogPostById } from '@/lib/queries';
 import Link from 'next/link';
 import { ArrowLeft, Calendar, Clock, BookOpen, Sparkles } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -25,7 +25,7 @@ function parseDateToISO(dateStr: string | null | undefined): string {
 
 export async function generateStaticParams() {
   try {
-    const posts = await getBlogPosts();
+    const posts = await getBlogPostSummaries();
     if (posts.length > 0) {
       return posts.map((post) => ({ id: post.id.toString() }));
     }
@@ -95,7 +95,7 @@ export default async function BlogPostPage({
 
   const [post, allPosts] = await Promise.all([
     getBlogPostById(numId).catch(() => null),
-    getBlogPosts().catch(() => []),
+    getBlogPostSummaries().catch(() => []),
   ]);
 
   if (!post) {
@@ -262,6 +262,8 @@ export default async function BlogPostPage({
                       alt={`${code} ${t.title} 캐릭터`}
                       width={60}
                       height={60}
+                      loading="lazy"
+                      decoding="async"
                       className="w-14 h-14 rounded-xl object-cover shrink-0 border border-neutral-100"
                     />
                     <div className="min-w-0">

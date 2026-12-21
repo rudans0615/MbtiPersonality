@@ -101,6 +101,8 @@ export default function CategoryRowClient({ category, tests, isComingSoon = fals
 
       {/* PC 가로 스크롤 좌측 버튼 */}
       <button
+        type="button"
+        aria-label="이전 테스트 보기"
         onClick={() => scroll('left')}
         className="hidden md:flex absolute left-0 top-[55%] -translate-y-1/2 -ml-5 z-10 w-12 h-12 bg-white/95 border border-neutral-200 rounded-full shadow-lg items-center justify-center text-neutral-600 hover:text-primary hover:scale-110 transition-all opacity-0 group-hover:opacity-100"
       >
@@ -169,6 +171,8 @@ export default function CategoryRowClient({ category, tests, isComingSoon = fals
 
       {/* PC 가로 스크롤 우측 버튼 */}
       <button
+        type="button"
+        aria-label="다음 테스트 보기"
         onClick={() => scroll('right')}
         className="hidden md:flex absolute right-0 top-[55%] -translate-y-1/2 -mr-5 z-10 w-12 h-12 bg-white/95 border border-neutral-200 rounded-full shadow-lg items-center justify-center text-neutral-600 hover:text-primary hover:scale-110 transition-all opacity-0 group-hover:opacity-100"
       >

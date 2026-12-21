@@ -248,6 +248,8 @@ export default function ResultCard({ mbtiType, breakdown, onRestart, onShare }: 
             alt={`${mbtiType.code} ${mbtiType.title} 캐릭터`}
             width={160}
             height={160}
+            fetchPriority="high"
+            decoding="async"
             className="w-36 h-36 sm:w-40 sm:h-40 rounded-3xl object-cover mx-auto mb-4 shadow-lg border-4 border-white"
           />
           <div className="mb-3">
@@ -337,6 +339,8 @@ export default function ResultCard({ mbtiType, breakdown, onRestart, onShare }: 
               alt={`${mbtiType.code} 공유 카드 미리보기`}
               width={88}
               height={88}
+              loading="lazy"
+              decoding="async"
               className="w-20 h-20 rounded-2xl object-cover border-2 border-white shadow-sm shrink-0"
             />
             <div className="text-center sm:text-left flex-1 min-w-0">

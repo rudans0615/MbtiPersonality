@@ -40,7 +40,7 @@ export default function Navigation({ availableTests = [] }: { availableTests?: a
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY > 20);
-    window.addEventListener('scroll', handleScroll);
+    window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
@@ -171,6 +171,7 @@ export default function Navigation({ availableTests = [] }: { availableTests?: a
               variant="ghost"
               size="icon"
               onClick={() => setIsOpen(true)}
+              aria-label="메뉴 열기"
               className="text-white hover:bg-white/10 rounded-full"
             >
               <svg className="h-6 w-6" stroke="currentColor" fill="none" viewBox="0 0 24 24">
@@ -200,6 +201,7 @@ export default function Navigation({ availableTests = [] }: { availableTests?: a
                 variant="ghost"
                 size="icon"
                 onClick={() => setIsOpen(false)}
+                aria-label="메뉴 닫기"
                 className="text-neutral-400 hover:text-white hover:bg-white/5 rounded-full"
               >
                 <svg className="h-6 w-6" stroke="currentColor" fill="none" viewBox="0 0 24 24">

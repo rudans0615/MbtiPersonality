@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { mbtiTypes } from "@/lib/customTests/mbtiTypes";
-import { getBlogPosts } from "@/lib/queries";
+import { getBlogPostSummaries } from "@/lib/queries";
 import {
   MBTI_VIRAL_ONELINERS,
   getMbtiCharacterSrc,
@@ -83,7 +83,7 @@ const TOPIC_CLUSTERS = [
 ];
 
 export default async function MbtiTypesIndexPage() {
-  const allPosts = await getBlogPosts().catch(() => []);
+  const allPosts = await getBlogPostSummaries().catch(() => []);
   const clusterItems = TOPIC_CLUSTERS.map((cluster) => ({
     ...cluster,
     posts: allPosts
@@ -118,7 +118,7 @@ export default async function MbtiTypesIndexPage() {
 
       {/* 4 Temperament Groups */}
       <div className="max-w-6xl mx-auto px-6 py-14 space-y-14">
-        {GROUPS.map((group) => {
+        {GROUPS.map((group, groupIdx) => {
           const theme = getMbtiGroupTheme(group.codes[0]);
           return (
             <section key={group.key}>
@@ -150,6 +150,9 @@ export default async function MbtiTypesIndexPage() {
                           alt={`${code} ${t.title} 캐릭터`}
                           width={64}
                           height={64}
+                          fetchPriority={groupIdx === 0 ? "high" : undefined}
+                          loading={groupIdx === 0 ? undefined : "lazy"}
+                          decoding="async"
                           className="w-16 h-16 rounded-2xl object-cover border border-neutral-100 shadow-sm shrink-0"
                         />
                         <span

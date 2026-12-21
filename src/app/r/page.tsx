@@ -128,6 +128,8 @@ export default async function SharedResultPage({ searchParams }: SharedResultPag
             alt={`${code} ${typeData.title} 캐릭터`}
             width={176}
             height={176}
+            fetchPriority="high"
+            decoding="async"
             className="w-44 h-44 rounded-3xl object-cover mx-auto mb-5 shadow-md border-4 border-white"
           />
 

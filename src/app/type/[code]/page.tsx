@@ -11,7 +11,7 @@ import {
   serializeBreakdownToP,
 } from "@/lib/customTests/mbtiViralMeta";
 import { MBTI_PILLAR_CONTENT } from "@/lib/customTests/mbtiPillarContent";
-import { getBlogPosts } from "@/lib/queries";
+import { getBlogPostSummaries } from "@/lib/queries";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, ArrowRight, Briefcase, Heart, Lightbulb, Sparkles, CheckCircle2, AlertCircle, MessageCircle, Zap, Repeat } from "lucide-react";
 
@@ -86,7 +86,7 @@ export default async function MbtiTypeDetailPage({
     permanentRedirect(`/type/${upper}`);
   }
 
-  const allPosts = await getBlogPosts().catch(() => []);
+  const allPosts = await getBlogPostSummaries().catch(() => []);
   const pillar = MBTI_PILLAR_CONTENT[upper as MBTICode];
   const theme = getMbtiGroupTheme(upper);
   const axisKeywords = [
@@ -97,7 +97,7 @@ export default async function MbtiTypeDetailPage({
     upper[3] === "J" ? "판단" : "인식",
   ];
   const exactPosts = allPosts.filter((p) =>
-    `${p.title || ""} ${(p.tags || []).join(" ")} ${p.content || ""}`.includes(upper)
+    `${p.title || ""} ${(p.tags || []).join(" ")} ${p.excerpt || ""}`.includes(upper)
   );
   const topicPosts = allPosts.filter(
     (p) =>
@@ -146,6 +146,8 @@ export default async function MbtiTypeDetailPage({
             alt={`${data.code} ${data.title} 캐릭터`}
             width={144}
             height={144}
+            fetchPriority="high"
+            decoding="async"
             className="w-32 h-32 md:w-36 md:h-36 rounded-3xl object-cover mx-auto mb-5 shadow-md border-4 border-white"
           />
           <div className="text-sm font-bold tracking-widest text-primary uppercase mb-2">
@@ -240,7 +242,6 @@ export default async function MbtiTypeDetailPage({
               <h3 className="text-base font-bold text-neutral-800 mb-3">잘 어울리는 궁합 유형</h3>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {data.compatible.map((partnerCode) => {
-                  const partner = mbtiTypes[partnerCode];
                   const pairSlug = toCanonicalPair(upper, partnerCode);
                   return (
                     <Link
@@ -248,7 +249,15 @@ export default async function MbtiTypeDetailPage({
                       href={pairSlug ? `/compatibility/${pairSlug}` : `/type/${partnerCode}`}
                       className="p-3.5 rounded-2xl bg-rose-50/60 border border-rose-100 hover:border-rose-300 hover:bg-rose-50 transition-all text-center group"
                     >
-                      <div className="text-xl mb-1">{partner?.emoji || "✨"}</div>
+                      <img
+                        src={getMbtiCharacterSrc(partnerCode)}
+                        alt={`${partnerCode} 캐릭터`}
+                        width={48}
+                        height={48}
+                        loading="lazy"
+                        decoding="async"
+                        className="w-12 h-12 rounded-xl object-cover mx-auto mb-1.5 border border-white shadow-sm"
+                      />
                       <div className="font-extrabold text-rose-600 group-hover:underline">{partnerCode}</div>
                       <div className="text-xs text-neutral-500">궁합 분석 보기 →</div>
                     </Link>
