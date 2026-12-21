@@ -5,7 +5,9 @@ import { zodResponseFormat } from 'openai/helpers/zod';
 import dotenv from 'dotenv';
 import {
   generateBridgeBlogDraft,
+  generateRefreshBlogDraft,
   handleBridgeBlogCallback,
+  sendBlogAuditReport,
   sendBlogQueueStatus,
   scheduleTwiceWeeklyBridgeBlog,
 } from './bridgeBlogWorkflow.js';
@@ -59,7 +61,9 @@ bot.setMyCommands([
   { command: 'suggest', description: '기존 테스트와 겹치지 않는 신규 테스트 주제 추천' },
   { command: 'newtest', description: '신규 테스트 초안 생성 → 통계검증 → 승인 발행 (예: /newtest 카페 공부 스타일)' },
   { command: 'drafts', description: '승인 대기 중인 신규 테스트 초안 목록 확인' },
-  { command: 'newblog', description: '고품질 브릿지 칼럼 초안 작성 (승인 후 발행)' },
+  { command: 'newblog', description: '고품질 브릿지 칼럼 초안 작성 (Content×Viral 4단계, 승인 후 발행)' },
+  { command: 'refreshblog', description: '기존 저점수 칼럼 고품질 리프레시 (예: /refreshblog 또는 /refreshblog 63)' },
+  { command: 'blogaudit', description: '전체 발행 칼럼 A/B/C 품질 진단 리포트' },
   { command: 'blogqueue', description: '남은 브릿지 칼럼 주제 큐 및 스케줄 확인' },
   { command: 'ga4', description: 'GA4 방문자·인기페이지·완료율 리포트 조회 (예: /ga4 또는 /ga4 30)' },
   { command: 'promo', description: 'Growth Team 스레드 캠페인 (전략가→카피 3인→패널 5인→에디터)' },
@@ -347,6 +351,19 @@ bot.onText(/\/(newblog)(?:\s+(.+))?/, async (msg, match) => {
 bot.onText(/\/(blogqueue)/, async (msg) => {
   if (!isAuthorized(msg.chat.id)) return;
   await sendBlogQueueStatus(bot, msg.chat.id);
+});
+
+// /refreshblog 명령어 핸들러 (기존 칼럼 제자리 리프레시 초안 생성)
+bot.onText(/\/refreshblog(?:\s+(\d+))?/, async (msg, match) => {
+  if (!isAuthorized(msg.chat.id)) return;
+  const targetId = match[1] ? Number.parseInt(match[1], 10) : null;
+  await generateRefreshBlogDraft(bot, openai, msg.chat.id, targetId);
+});
+
+// /blogaudit 명령어 핸들러 (전체 발행 글 품질 진단)
+bot.onText(/\/blogaudit\b/, async (msg) => {
+  if (!isAuthorized(msg.chat.id)) return;
+  await sendBlogAuditReport(bot, msg.chat.id);
 });
 
 // /ga4 명령어 핸들러 (최근 N일 GA4 성과 즉시 조회)

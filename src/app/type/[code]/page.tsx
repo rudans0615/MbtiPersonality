@@ -10,9 +10,10 @@ import {
   getMbtiGroupTheme,
   serializeBreakdownToP,
 } from "@/lib/customTests/mbtiViralMeta";
+import { MBTI_PILLAR_CONTENT } from "@/lib/customTests/mbtiPillarContent";
 import { getBlogPosts } from "@/lib/queries";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, ArrowRight, Briefcase, Heart, Lightbulb, Sparkles, CheckCircle2, AlertCircle } from "lucide-react";
+import { ArrowLeft, ArrowRight, Briefcase, Heart, Lightbulb, Sparkles, CheckCircle2, AlertCircle, MessageCircle, Zap, Repeat } from "lucide-react";
 
 export const revalidate = 86400;
 
@@ -86,10 +87,26 @@ export default async function MbtiTypeDetailPage({
   }
 
   const allPosts = await getBlogPosts().catch(() => []);
-  const matchingPosts = allPosts
-    .filter((p) => (p.title || "").includes(upper) || (p.content || "").includes(upper))
+  const pillar = MBTI_PILLAR_CONTENT[upper as MBTICode];
+  const theme = getMbtiGroupTheme(upper);
+  const axisKeywords = [
+    theme.key,
+    upper[0] === "I" ? "내향" : "외향",
+    upper[1] === "S" ? "감각" : "직관",
+    upper[2] === "T" ? "T형" : "F형",
+    upper[3] === "J" ? "판단" : "인식",
+  ];
+  const exactPosts = allPosts.filter((p) =>
+    `${p.title || ""} ${(p.tags || []).join(" ")} ${p.content || ""}`.includes(upper)
+  );
+  const topicPosts = allPosts.filter(
+    (p) =>
+      !exactPosts.some((e) => e.id === p.id) &&
+      axisKeywords.some((kw) => `${p.title || ""} ${(p.tags || []).join(" ")}`.includes(kw))
+  );
+  const displayPosts = [...exactPosts, ...topicPosts, ...allPosts]
+    .filter((post, idx, arr) => arr.findIndex((x) => x.id === post.id) === idx)
     .slice(0, 3);
-  const displayPosts = matchingPosts.length > 0 ? matchingPosts : allPosts.slice(0, 3);
 
   const letters = upper.split("");
 
@@ -260,6 +277,74 @@ export default async function MbtiTypeDetailPage({
             </div>
           </section>
 
+          {/* 카톡·썸 호감 시그널 (P1-7 서브필러) */}
+          {pillar && (
+            <section className="bg-white rounded-3xl border border-neutral-200 p-8 shadow-sm">
+              <h2 className="text-2xl font-bold text-neutral-900 mb-5 flex items-center">
+                <MessageCircle size={22} className="mr-2" style={{ color: theme.accent }} /> {data.code} 카톡·썸 호감 시그널
+              </h2>
+              <div className="grid md:grid-cols-2 gap-4">
+                <div className="rounded-2xl p-5 border border-white" style={{ backgroundColor: theme.pastelBg }}>
+                  <div className="text-xs font-extrabold mb-2" style={{ color: theme.badgeText }}>
+                    💚 호감 있을 때
+                  </div>
+                  <p className="text-sm text-neutral-800 leading-relaxed">{pillar.kakaoSignals.likeSignal}</p>
+                </div>
+                <div className="rounded-2xl p-5 bg-neutral-50 border border-neutral-200/70">
+                  <div className="text-xs font-extrabold text-neutral-600 mb-2">
+                    🧊 관심 없을 때
+                  </div>
+                  <p className="text-sm text-neutral-700 leading-relaxed">{pillar.kakaoSignals.coldSignal}</p>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* 스트레스 뇌관 & 맞춤 회복법 (P1-7 서브필러) */}
+          {pillar && (
+            <section className="bg-white rounded-3xl border border-neutral-200 p-8 shadow-sm">
+              <h2 className="text-2xl font-bold text-neutral-900 mb-5 flex items-center">
+                <Zap size={22} className="mr-2 text-amber-500" /> {data.code} 스트레스 뇌관 &amp; 맞춤 회복법
+              </h2>
+              <div className="grid md:grid-cols-2 gap-4">
+                <div className="rounded-2xl p-5 bg-rose-50/70 border border-rose-100">
+                  <div className="text-xs font-extrabold text-rose-700 mb-2">
+                    멘탈이 흔들리는 순간
+                  </div>
+                  <p className="text-sm text-neutral-800 leading-relaxed">{pillar.stressGuide.trigger}</p>
+                </div>
+                <div className="rounded-2xl p-5 bg-emerald-50/70 border border-emerald-100">
+                  <div className="text-xs font-extrabold text-emerald-700 mb-2">
+                    잘 먹히는 위로 &amp; 회복 루틴
+                  </div>
+                  <p className="text-sm text-neutral-800 leading-relaxed">{pillar.stressGuide.recovery}</p>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* 갈등 대화 1줄 번역기 (P1-7 서브필러) */}
+          {pillar && (
+            <section className="bg-white rounded-3xl border border-neutral-200 p-8 shadow-sm">
+              <h2 className="text-2xl font-bold text-neutral-900 mb-5 flex items-center">
+                <Repeat size={22} className="mr-2 text-indigo-500" /> {data.code} 갈등 대화 1줄 번역기
+              </h2>
+              <div className="space-y-3 mb-4">
+                <div className="rounded-2xl p-4 bg-rose-50 border border-rose-100">
+                  <div className="text-xs font-extrabold text-rose-600 mb-1">❌ 싸움을 키우는 말</div>
+                  <p className="text-sm sm:text-base font-bold text-neutral-900">“{pillar.conflictTranslator.dontSay}”</p>
+                </div>
+                <div className="rounded-2xl p-4 bg-emerald-50 border border-emerald-100">
+                  <div className="text-xs font-extrabold text-emerald-700 mb-1">⭕ 마음이 바로 풀리는 말</div>
+                  <p className="text-sm sm:text-base font-bold text-neutral-900">“{pillar.conflictTranslator.doSay}”</p>
+                </div>
+              </div>
+              <p className="text-sm text-neutral-600 leading-relaxed bg-neutral-50 rounded-2xl p-4 border border-neutral-100">
+                {pillar.conflictTranslator.why}
+              </p>
+            </section>
+          )}
+
           {/* 성장을 위한 조언 */}
           <section className="bg-white rounded-3xl border border-neutral-200 p-8 shadow-sm">
             <h2 className="text-2xl font-bold text-neutral-900 mb-4 flex items-center">
@@ -281,11 +366,11 @@ export default async function MbtiTypeDetailPage({
           <section className="bg-gradient-to-br from-neutral-900 to-neutral-800 text-white rounded-3xl p-8 flex flex-col sm:flex-row items-center justify-between gap-6">
             <div>
               <div className="inline-flex items-center text-xs font-bold text-pink-300 mb-2">
-                <Sparkles size={14} className="mr-1.5" /> 무료 60문항 정밀 검사
+                <Sparkles size={14} className="mr-1.5" /> 무료 64문항 정밀 검사
               </div>
               <h2 className="text-2xl font-bold mb-1">내가 정말 {data.code} 유형일까요?</h2>
               <p className="text-sm text-neutral-300">
-                지금 바로 60문항 MBTI 성격유형 검사를 통해 현재 나의 성향 조합을 확인해보세요.
+                지금 바로 64문항 MBTI 성격유형 검사를 통해 현재 나의 성향 조합을 확인해보세요.
               </p>
             </div>
             <Link href="/test" className="shrink-0">

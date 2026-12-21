@@ -46,6 +46,22 @@ const ROLE_MODELS = {
     skipGemini: true,
     openaiChain: parseChain(process.env.OPENAI_EDITOR_MODELS, 'gpt-5.5,gpt-5.4,gpt-4.1'),
   },
+  contentStrategist: {
+    skipGemini: true,
+    openaiChain: parseChain(process.env.OPENAI_CONTENT_STRATEGIST_MODELS, 'gpt-5.5,gpt-5.4,gpt-4.1'),
+  },
+  featureWriter: {
+    skipGemini: true,
+    openaiChain: parseChain(process.env.OPENAI_FEATURE_WRITER_MODELS, 'gpt-5.5,gpt-5.4,gpt-4.1'),
+  },
+  chiefEditor: {
+    skipGemini: true,
+    openaiChain: parseChain(process.env.OPENAI_CHIEF_EDITOR_MODELS, 'gpt-5.5,gpt-5.4,gpt-4.1'),
+  },
+  editorialPanel: {
+    skipGemini: true,
+    openaiChain: parseChain(process.env.OPENAI_EDITORIAL_PANEL_MODELS, 'gpt-5.5,gpt-5.4,gpt-4.1'),
+  },
 };
 
 let geminiBlockedUntil = 0;

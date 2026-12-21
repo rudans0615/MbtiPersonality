@@ -15,6 +15,7 @@ interface BlogClientProps {
 }
 
 const POSTS_PER_PAGE = 9;
+const QUICK_CHIPS = ["ENFP", "INTJ", "INFP", "ISTJ", "테토", "연애", "직장", "도파민"];
 
 export default function BlogClient({
   initialPosts,
@@ -125,6 +126,44 @@ export default function BlogClient({
                 {category}
               </Link>
             ))}
+          </div>
+
+          {/* Quick Topic / Type Chips */}
+          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+            <span className="text-xs font-semibold text-neutral-400 mr-1">인기 키워드:</span>
+            {QUICK_CHIPS.map((chip) => {
+              const active = searchTerm.trim() === chip;
+              return (
+                <button
+                  key={chip}
+                  type="button"
+                  onClick={() => {
+                    setSearchTerm(active ? "" : chip);
+                    setCurrentPage(1);
+                  }}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors border ${
+                    active
+                      ? "bg-pink-500 text-white border-pink-500"
+                      : "bg-pink-50/70 text-pink-700 border-pink-100 hover:bg-pink-100"
+                  }`}
+                >
+                  #{chip}
+                </button>
+              );
+            })}
+            {(searchTerm.trim() || selectedCategory !== "all") && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchTerm("");
+                  setSelectedCategory("all");
+                  setCurrentPage(1);
+                }}
+                className="px-2.5 py-1 rounded-lg text-xs font-semibold text-neutral-500 hover:text-neutral-800 underline underline-offset-2 ml-1"
+              >
+                초기화
+              </button>
+            )}
           </div>
 
           <div className="text-sm text-neutral-500">

@@ -334,6 +334,116 @@ export const BRIDGE_TOPIC_QUEUE = [
       { href: '/type/ENFJ', label: 'ENFJ 백과' },
     ],
   },
+
+  // === 4. P1-7 16유형 × 핵심 주제 필러 확장 (저대표 유형 보강) ===
+  {
+    slug: 'isfj-quiet-cutoff-signals',
+    keyword: '괜찮다던 ISFJ가 조용히 마음을 접고 손절하기 전 보이는 현실 신호 4가지',
+    category: '관계심리',
+    bridgeLinks: [
+      { href: '/type/ISFJ', label: 'ISFJ 수호자 백과' },
+      { href: '/compatibility/ESFJ-ISFJ', label: 'ESFJ·ISFJ 궁합 분석' },
+    ],
+  },
+  {
+    slug: 'esfj-relationship-burnout',
+    keyword: '모임 총무·감정 쓰레기통이 된 ESFJ가 인간관계 번아웃을 끊어내는 현실 기준',
+    category: '관계심리',
+    bridgeLinks: [
+      { href: '/type/ESFJ', label: 'ESFJ 집정관 백과' },
+      { href: '/workLifeBalanceTest', label: '워라밸 성향 테스트' },
+    ],
+  },
+  {
+    slug: 'estp-direct-flirting-signals',
+    keyword: 'ESTP가 썸탈 때 직진 호감 vs 그냥 친근함을 구별하는 카톡·행동 체크리스트',
+    category: '관계심리',
+    bridgeLinks: [
+      { href: '/type/ESTP', label: 'ESTP 사업가 백과' },
+      { href: '/compatibility/ESTP-ISFJ', label: 'ESTP·ISFJ 궁합 분석' },
+    ],
+  },
+  {
+    slug: 'esfp-love-boredom-fix',
+    keyword: '초반 텐션이 폭발하는 ESFP가 권태기를 넘기고 오래 연애하는 방법',
+    category: '관계심리',
+    bridgeLinks: [
+      { href: '/type/ESFP', label: 'ESFP 연예인 백과' },
+      { href: '/compatibility/ESFP-ISTJ', label: 'ESFP·ISTJ 궁합 분석' },
+    ],
+  },
+  {
+    slug: 'enfj-overinvestment-balance',
+    keyword: '연애할 때 상대 기분에 과몰입하는 ENFJ가 내 중심을 지키면서 사랑하는 법',
+    category: '관계심리',
+    bridgeLinks: [
+      { href: '/type/ENFJ', label: 'ENFJ 선도자 백과' },
+      { href: '/hogu', label: '연애 호구력 테스트' },
+    ],
+  },
+  {
+    slug: 'istj-enfp-kakao-speed',
+    keyword: 'ISTJ와 ENFP의 카톡 속도·온도차가 생기는 진짜 이유와 안 싸우는 연락 합의법',
+    category: '관계심리',
+    bridgeLinks: [
+      { href: '/compatibility/ENFP-ISTJ', label: 'ENFP·ISTJ 궁합 분석' },
+      { href: '/type/ISTJ', label: 'ISTJ 백과' },
+    ],
+  },
+  {
+    slug: 'intp-love-expression-decode',
+    keyword: '무뚝뚝해 보이는 INTP가 나름대로 최선을 다해 애정 표현하는 방식 5가지',
+    category: '관계심리',
+    bridgeLinks: [
+      { href: '/type/INTP', label: 'INTP 논리술사 백과' },
+      { href: '/compatibility/ENTJ-INTP', label: 'ENTJ·INTP 궁합 분석' },
+    ],
+  },
+  {
+    slug: 'entj-boss-coworker-manual',
+    keyword: 'ENTJ 상사·동료와 일할 때 10분 만에 신뢰 얻는 보고 방식과 금지 표현',
+    category: '커리어',
+    bridgeLinks: [
+      { href: '/type/ENTJ', label: 'ENTJ 통솔자 백과' },
+      { href: '/officePhoneUsageKkondaeLevel', label: '직장 꼰대력 테스트' },
+    ],
+  },
+  {
+    slug: 'isfp-silent-avoidance-guide',
+    keyword: '싸우면 입을 닫아버리는 ISFP 연인에게 다가가기 전 꼭 알아야 할 타이밍',
+    category: '관계심리',
+    bridgeLinks: [
+      { href: '/type/ISFP', label: 'ISFP 모험가 백과' },
+      { href: '/compatibility/ENFJ-ISFP', label: 'ENFJ·ISFP 궁합 분석' },
+    ],
+  },
+  {
+    slug: 'infj-healthy-distance-rules',
+    keyword: '인간관계에서 늘 손해 보는 기분이 드는 INFJ를 위한 건강한 거리두기 4단계',
+    category: '심층분석',
+    bridgeLinks: [
+      { href: '/type/INFJ', label: 'INFJ 옹호자 백과' },
+      { href: '/test', label: '무료 64문항 MBTI 검사' },
+    ],
+  },
+  {
+    slug: 'estj-partner-advice-vs-empathy',
+    keyword: '해결책만 내놓는 ESTJ 연인이 사실은 누구보다 진심으로 걱정하는 방식',
+    category: '관계심리',
+    bridgeLinks: [
+      { href: '/type/ESTJ', label: 'ESTJ 경영자 백과' },
+      { href: '/compatibility/ESTJ-INFP', label: 'ESTJ·INFP 궁합 분석' },
+    ],
+  },
+  {
+    slug: 'enfp-flirt-vs-friendly',
+    keyword: '다정한 ENFP가 나만 특별하게 보는 걸까? 진짜 호감과 기본 친절 구별법',
+    category: '관계심리',
+    bridgeLinks: [
+      { href: '/type/ENFP', label: 'ENFP 활동가 백과' },
+      { href: '/compatibility/ENFP-INTJ', label: 'ENFP·INTJ 궁합 분석' },
+    ],
+  },
 ];
 
 function tokenizeKorean(text) {
@@ -357,10 +467,11 @@ export function titleOverlapRatio(a, b) {
   return inter / Math.min(setA.size, setB.size);
 }
 
-export function isDuplicateAgainstExisting(candidateTitle, existingPosts) {
+export function isDuplicateAgainstExisting(candidateTitle, existingPosts, { excludePostId = null } = {}) {
   const norm = (s) => (s || '').trim().toLowerCase();
   const cNorm = norm(candidateTitle);
   for (const p of existingPosts || []) {
+    if (excludePostId != null && Number(p.id) === Number(excludePostId)) continue;
     if (norm(p.title) === cNorm) return { isDup: true, matchedTitle: p.title, ratio: 1 };
     const ratio = titleOverlapRatio(candidateTitle, p.title);
     if (ratio >= 0.65) return { isDup: true, matchedTitle: p.title, ratio };
@@ -430,6 +541,9 @@ const BLOCKED_BLOG_REGEX =
 
 const ALIEN_SCRIPT_REGEX = /[\u0400-\u04FF\u0600-\u06FF\u0900-\u0E7F]/;
 
+const AI_SLOP_REGEX =
+  /(그들은\s|그녀는\s|이\s*글에서는|알아보겠습니다|살펴보겠습니다|큰\s*도움이\s*됩니다)/;
+
 /**
  * 칼럼 본문 HTML 정제:
  * - 위험 태그(<script>, <iframe>, <style>, <form>, on*=, javascript:) 제거
@@ -443,7 +557,6 @@ export function sanitizeBlogHtml(rawHtml = '') {
   html = html.replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
   html = html.replace(/href\s*=\s*(["'])\s*javascript:[^"']*\1/gi, 'href="#"');
   html = html.replace(/<h1(\b[^>]*)>/gi, '<h2$1>').replace(/<\/h1>/gi, '</h2>');
-  // 테이블이 overflow 래퍼 없이 노출되면 모바일에서 깨지므로 안전하게 감싸기
   if (/<table\b/i.test(html) && !/overflow-x-auto/i.test(html)) {
     html = html.replace(/<table\b/gi, '<div class="overflow-x-auto my-6"><table').replace(/<\/table>/gi, '</table></div>');
   }
@@ -456,9 +569,43 @@ export function extractInternalLinks(html = '') {
 }
 
 /**
- * 생성된 칼럼 초안의 애드센스·SEO·보안·내부링크 종합 품질 검수
+ * /blog 자기참조 링크를 제외한 실질 브릿지 링크(테스트·유형·궁합·칼럼 상세) 추출
  */
-export function validateBlogDraft(aiData, existingPosts, validInternalPaths = null) {
+export function extractBridgeLinks(html = '') {
+  return extractInternalLinks(html).filter((href) => {
+    const lower = href.toLowerCase();
+    return (
+      lower === '/test' ||
+      lower === '/type' ||
+      lower.startsWith('/type/') ||
+      lower === '/compatibility' ||
+      lower.startsWith('/compatibility/') ||
+      lower === '/teto-egen' ||
+      lower === '/drunk' ||
+      lower === '/hogu' ||
+      lower === '/dopamine' ||
+      lower === '/sbti' ||
+      lower.endsWith('test') ||
+      lower.endsWith('quiz') ||
+      lower.endsWith('compatibility') ||
+      lower.endsWith('level') ||
+      lower.endsWith('preference') ||
+      lower.endsWith('type') ||
+      lower === '/travelmood2023' ||
+      /^\/blog\/\d+$/i.test(href)
+    );
+  });
+}
+
+/**
+ * 생성된 칼럼 초안의 애드센스·SEO·보안·내부링크·AI체 종합 품질 검수
+ */
+export function validateBlogDraft(
+  aiData,
+  existingPosts,
+  validInternalPaths = null,
+  { excludePostId = null, minChars = 2000, minH2 = 4, minBridgeLinks = 2 } = {}
+) {
   const issues = [];
   const title = (aiData?.title || '').trim();
   const excerpt = (aiData?.excerpt || '').trim();
@@ -470,19 +617,25 @@ export function validateBlogDraft(aiData, existingPosts, validInternalPaths = nu
   if (title.length > 68) issues.push(`제목이 너무 깁니다 (${title.length}자 / 68자 이내 권장).`);
   if (!excerpt || excerpt.length < 50) issues.push('요약(excerpt)이 너무 짧습니다 (최소 50자).');
 
-  const dup = isDuplicateAgainstExisting(title, existingPosts);
+  const dup = isDuplicateAgainstExisting(title, existingPosts, { excludePostId });
   if (dup.isDup) issues.push(`기존 글과 중복 유사(${Math.round(dup.ratio * 100)}%): "${dup.matchedTitle}"`);
-  if (charCount < 1800) issues.push(`본문 분량 부족 (${charCount}자 / 권장 1,800자 이상)`);
+  if (charCount < minChars) issues.push(`본문 분량 부족 (${charCount}자 / 최소 ${minChars.toLocaleString()}자 이상)`);
 
   const h2Count = (html.match(/<h2\b/gi) || []).length;
-  if (h2Count < 2) issues.push(`H2 소제목 부족 (${h2Count}개)`);
+  if (h2Count < minH2) issues.push(`H2 소제목 부족 (${h2Count}개 / 최소 ${minH2}개)`);
 
-  const hasStructuredBlock = /<table\b/i.test(html) || /<ul\b|<ol\b/i.test(html);
-  if (!hasStructuredBlock) issues.push('비교표(table) 또는 리스트(ul/ol) 누락');
+  const hasTable = /<table\b/i.test(html);
+  const hasList = /<ul\b|<ol\b/i.test(html);
+  if (!hasTable || !hasList) {
+    issues.push(`구조화 블록 누락 (table=${hasTable}, list=${hasList})`);
+  }
 
   const internalLinks = extractInternalLinks(html);
-  const hasBridgeLink = internalLinks.length > 0;
-  if (!hasBridgeLink) issues.push('사이트 내부 테스트/백과 브릿지 링크 누락');
+  const bridgeLinks = extractBridgeLinks(html);
+  const hasBridgeLink = bridgeLinks.length >= minBridgeLinks;
+  if (!hasBridgeLink) {
+    issues.push(`유효 내부 브릿지 링크 부족 (${bridgeLinks.length}개 / 최소 ${minBridgeLinks}개, /blog 단독 금지)`);
+  }
 
   // 실존하는 내부 경로인지 교차 검증 (허위 /blog/999 등 차단)
   const deadLinks = [];
@@ -504,6 +657,11 @@ export function validateBlogDraft(aiData, existingPosts, validInternalPaths = nu
     issues.push('AI 상투적 서론 감지');
   }
 
+  const slopMatch = plain.match(AI_SLOP_REGEX);
+  if (slopMatch) {
+    issues.push(`AI 번역투/클리셰 감지: "${slopMatch[0].trim()}"`);
+  }
+
   if (BLOCKED_BLOG_REGEX.test(title) || BLOCKED_BLOG_REGEX.test(plain)) {
     issues.push('애드센스·의료 단정 금지 표현 감지');
   }
@@ -520,11 +678,100 @@ export function validateBlogDraft(aiData, existingPosts, validInternalPaths = nu
     ok: issues.length === 0,
     charCount,
     h2Count,
-    hasTable: /<table\b/i.test(html),
+    hasTable,
+    hasList,
     hasBridgeLink,
     internalLinks,
+    bridgeLinks,
     deadLinks,
     sanitizedHtml: html,
+    issues,
+  };
+}
+
+/**
+ * 기존 발행 글의 SEO·콘텐츠 품질을 0~100점으로 진단 (/blogaudit 및 토요일 자동 리프레시 선정용)
+ */
+export function scoreExistingBlogPost(post, validInternalPaths = null) {
+  const html = String(post?.content || '');
+  const plain = html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  const charCount = plain.length;
+  const h2Count = (html.match(/<h2\b/gi) || []).length;
+  const hasTable = /<table\b/i.test(html);
+  const hasList = /<ul\b|<ol\b/i.test(html);
+  const bridgeLinks = extractBridgeLinks(html);
+  const issues = [];
+  let score = 0;
+
+  // 1. 분량 (최대 30점)
+  if (charCount >= 2200) score += 30;
+  else if (charCount >= 1800) score += 24;
+  else if (charCount >= 1400) {
+    score += 14;
+    issues.push(`분량 보강 권장 (${charCount}자)`);
+  } else {
+    score += 6;
+    issues.push(`분량 부족 (${charCount}자)`);
+  }
+
+  // 2. 구조 (최대 30점)
+  if (h2Count >= 4) score += 15;
+  else if (h2Count >= 2) {
+    score += 8;
+    issues.push(`H2 부족 (${h2Count}개)`);
+  } else {
+    score += 2;
+    issues.push(`H2 심각 부족 (${h2Count}개)`);
+  }
+  if (hasTable) score += 10;
+  else issues.push('비교표(table) 없음');
+  if (hasList) score += 5;
+  else issues.push('리스트(ul/ol) 없음');
+
+  // 3. 브릿지 내부링크 (최대 25점)
+  if (bridgeLinks.length >= 2) score += 25;
+  else if (bridgeLinks.length === 1) {
+    score += 14;
+    issues.push('브릿지 링크 1개뿐');
+  } else {
+    issues.push('유효 브릿지 링크 없음');
+  }
+
+  // 4. 감점 항목 (최대 15점 기본 부여 후 차감)
+  let cleanPts = 15;
+  if (/60문항/.test(plain) || /60문항/.test(post?.title || '')) {
+    cleanPts -= 8;
+    issues.push('구버전 "60문항" 표기');
+  }
+  const slopMatch = plain.match(AI_SLOP_REGEX);
+  if (slopMatch) {
+    cleanPts -= 7;
+    issues.push(`AI체/번역투 감지 ("${slopMatch[0].trim()}")`);
+  }
+  if (validInternalPaths instanceof Set && validInternalPaths.size > 0) {
+    const dead = extractInternalLinks(html).filter((href) => {
+      const lower = href.toLowerCase();
+      const isPair = /^\/compatibility\/[a-z]{4}-[a-z]{4}$/i.test(href);
+      const isType = /^\/type\/(intj|intp|entj|entp|infj|infp|enfj|enfp|istj|isfj|estj|esfj|istp|isfp|estp|esfp)$/i.test(href);
+      return !validInternalPaths.has(lower) && !isPair && !isType;
+    });
+    if (dead.length > 0) {
+      cleanPts -= 6;
+      issues.push(`깨진 내부링크: ${dead.join(', ')}`);
+    }
+  }
+  score += Math.max(0, cleanPts);
+
+  const grade = score >= 80 ? 'A' : score >= 55 ? 'B' : 'C';
+  return {
+    id: post?.id,
+    title: post?.title || '',
+    score,
+    grade,
+    charCount,
+    h2Count,
+    hasTable,
+    bridgeLinks,
     issues,
   };
 }

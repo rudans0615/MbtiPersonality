@@ -4,13 +4,12 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createClient } from '@supabase/supabase-js';
 import { injectBlogPost } from './blogAgent.js';
-import { generateJson } from './llmClient.js';
+import { runContentTeam, updateExistingBlogPost } from './contentTeam.js';
 import {
   pickBestTopicByGA4,
   getRemainingBridgeTopics,
-  validateBlogDraft,
   isDuplicateAgainstExisting,
-  sanitizeBlogHtml,
+  scoreExistingBlogPost,
 } from './bridgeBlogTopics.js';
 import { fetchGA4Summary } from './ga4Reporter.js';
 
@@ -48,7 +47,7 @@ function getSupabase() {
 async function fetchSiteContext() {
   const supabase = getSupabase();
   const [{ data: posts, error: pErr }, { data: tests, error: tErr }] = await Promise.all([
-    supabase.from('blog_posts').select('id, title, category, date').order('id', { ascending: false }),
+    supabase.from('blog_posts').select('id, title, category, date, excerpt, content, tags').order('id', { ascending: false }),
     supabase.from('tests').select('id, title, href, is_available').eq('is_available', true),
   ]);
   if (pErr) throw pErr;
@@ -152,6 +151,32 @@ async function runCriticAgent(openai, draftData, topicItem) {
   });
 }
 
+function inferRefreshBridgeLinks(post, activeTests = []) {
+  const text = `${post?.title || ''} ${(post?.tags || []).join(' ')} ${String(post?.content || '').slice(0, 800)}`;
+  const links = [];
+  const push = (href, label) => {
+    if (!links.some((l) => l.href.toLowerCase() === href.toLowerCase())) {
+      links.push({ href, label });
+    }
+  };
+  const codeMatches = text.match(/\b(INTJ|INTP|ENTJ|ENTP|INFJ|INFP|ENFJ|ENFP|ISTJ|ISFJ|ESTJ|ESFJ|ISTP|ISFP|ESTP|ESFP)\b/gi) || [];
+  const uniqCodes = Array.from(new Set(codeMatches.map((c) => c.toUpperCase())));
+  for (const c of uniqCodes.slice(0, 2)) {
+    push(`/type/${c}`, `${c} 성격유형 백과`);
+  }
+  if (/테토|에겐/.test(text)) push('/teto-egen', '테토 vs 에겐 진단');
+  if (/호구/.test(text)) push('/hogu', '연애 호구력 테스트');
+  if (/도파민|무기력|릴스|쇼츠/.test(text)) push('/dopamine', '도파민 중독 테스트');
+  if (/술|음주/.test(text)) push('/drunk', '나 술 취했나? 자가진단');
+  if (/여행/.test(text)) push('/travelFriendCompatibility', '여행 메이트 궁합 테스트');
+  if (/직장|번아웃|커리어|업무|이직|꼰대/.test(text)) push('/workLifeBalanceTest', '워라밸 성향 테스트');
+  if (/구독|소비|가계부/.test(text)) push('/subscriptionSpenderQuiz', '구독 소비 유형 테스트');
+  if (activeTests.length > 0 && /궁합|연애|커플/.test(text)) push('/compatibility', 'MBTI 16×16 궁합표');
+  push('/test', '무료 64문항 MBTI 검사');
+  push('/type', 'MBTI 16유형 백과');
+  return links.slice(0, 3);
+}
+
 function buildManualTopicItem(manualTopic, activeTests) {
   const bridgeLinks = [];
   // 수동 주제에 /testId 가 포함되어 있거나 활성 테스트 제목/ID와 매칭되면 1순위 브릿지 링크로 자동 추가
@@ -225,42 +250,30 @@ export async function generateBridgeBlogDraft(bot, openai, chatId, manualTopic =
 
     await bot.sendMessage(
       chatId,
-      `✍️ [브릿지 칼럼 v2 작성 중] (Writer → Critic 2단계 검수 · 승인 전 비공개)\n\n` +
+      `✍️ [Content × Viral Team v3 작성 중] (전략가 → 칼럼니스트 → 데스크 에디터 → 5인 QA 패널 · 승인 전 비공개)\n\n` +
         `🎯 선정 주제: ${topicItem.keyword}${
           ga4MatchedPage ? `\n📈 선정 근거: 최근 14일 GA4 인기 페이지(${ga4MatchedPage}) 기반 우선 선정` : ''
         }\n🔗 연결 대상: ${(topicItem.bridgeLinks || []).map((l) => l.href).join(', ')}`
     );
 
-    // 1차 Writer → 2차 Critic (Critic이 HTML 태그를 실수로 손상시킨 경우 Writer 원본 보호)
-    const runPass = async (feedback = '') => {
-      const wRes = await runWriterAgent(openai, topicItem, existingPosts, feedback);
-      const cRes = await runCriticAgent(openai, wRes.data, topicItem).catch(() => wRes);
-      const wHtml = sanitizeBlogHtml(wRes.data?.content || '');
-      const cHtml = sanitizeBlogHtml(cRes.data?.content || '');
-      const cCheck = validateBlogDraft({ ...cRes.data, content: cHtml }, existingPosts, validPaths);
-      const wCheck = validateBlogDraft({ ...wRes.data, content: wHtml }, existingPosts, validPaths);
-      if (!cCheck.ok && wCheck.ok) {
-        return { writerRes: wRes, criticRes: wRes, aiData: { ...wRes.data, content: wHtml }, check: wCheck };
-      }
-      return { writerRes: wRes, criticRes: cRes, aiData: { ...cRes.data, content: cHtml }, check: cCheck };
-    };
-
-    let { writerRes, criticRes, aiData, check } = await runPass();
-
-    // 품질 기준 미달 시 정확한 피드백으로 1회 자동 보강 재작성
-    if (!check.ok) {
-      const feedback = `아래 검증 실패 항목을 반드시 모두 해결해 다시 작성해줘:\n- ${check.issues.join('\n- ')}`;
-      ({ writerRes, criticRes, aiData, check } = await runPass(feedback));
-    }
+    const teamResult = await runContentTeam(openai, {
+      mode: 'new',
+      topicItem,
+      existingPosts,
+      validPaths,
+    });
+    const { aiData, check, panel, modelsUsed, strategy } = teamResult;
 
     const draftId = crypto.randomBytes(4).toString('hex');
     pendingDrafts[draftId] = {
       draftId,
+      mode: 'new',
       createdAt: new Date().toISOString(),
       topicItem,
       aiData,
       check,
-      modelUsed: `${writerRes.model} + ${criticRes.model}`,
+      panel,
+      modelUsed: `${modelsUsed.writer || '-'} + ${modelsUsed.editor || '-'}`,
       status: 'pending',
     };
     saveJson(pendingDraftsPath, pendingDrafts);
@@ -269,19 +282,21 @@ export async function generateBridgeBlogDraft(bot, openai, chatId, manualTopic =
       .map((h, i) => `  ${i + 1}. ${h}`)
       .join('\n');
 
+    const panelLine = `깊이 ${panel.depth} · 자연스러움 ${panel.natural} · 공유성 ${panel.shareWorthiness} · AI티 ${panel.aiSmell}`;
     const qualitySummary = check.ok
-      ? `✅ 품질 게이트 통과 (${check.charCount.toLocaleString()}자 · H2 ${check.h2Count}개 · ${
-          check.hasTable ? '비교표 포함' : '리스트 포함'
-        } · 유효 내부링크 ${check.internalLinks.length}개)`
+      ? `✅ 품질 게이트 통과 (${check.charCount.toLocaleString()}자 · H2 ${check.h2Count}개 · 비교표 · 유효 브릿지 ${check.bridgeLinks.length}개)`
       : `⛔ 품질 게이트 미달 — 발행 차단됨:\n  • ${check.issues.join('\n  • ')}`;
 
     const cardText = [
-      `📝 [브릿지 칼럼 발행 승인 대기]`,
+      `📝 [Content × Viral 신규 칼럼 승인 대기]`,
       ``,
       `📌 제목: ${aiData.title}`,
-      `📂 카테고리: ${aiData.category || '심층분석'} | 🤖 모델: ${writerRes.model}`,
+      `📂 카테고리: ${aiData.category || '심층분석'} | 🤖 모델: ${modelsUsed.writer || '-'}`,
       `🏷️ 태그: ${(aiData.tags || []).map((t) => `#${t}`).join(' ')}`,
       `📊 검수: ${qualitySummary}`,
+      `👥 5인 패널: ${panelLine}`,
+      panel.verdictReason ? `💬 총평: ${panel.verdictReason}` : '',
+      strategy?.viralShareTrigger ? `🚀 공유 트리거: ${strategy.viralShareTrigger}` : '',
       ``,
       `💡 요약:`,
       `${aiData.excerpt || ''}`,
@@ -292,7 +307,9 @@ export async function generateBridgeBlogDraft(bot, openai, chatId, manualTopic =
       check.ok
         ? `아래 버튼을 눌러야 실제 사이트(Supabase)에 발행됩니다.`
         : `품질 기준 미달로 발행 버튼이 잠겼습니다. [🔄 다시 작성] 또는 [❌ 폐기]를 선택해 주세요.`,
-    ].join('\n');
+    ]
+      .filter((line) => line !== undefined)
+      .join('\n');
 
     const keyboard = check.ok
       ? [
@@ -317,6 +334,146 @@ export async function generateBridgeBlogDraft(bot, openai, chatId, manualTopic =
   } catch (error) {
     console.error('generateBridgeBlogDraft error:', error);
     await bot.sendMessage(chatId, `❌ 브릿지 칼럼 초안 생성 실패: ${error.message}`);
+  }
+}
+
+/**
+ * 기존 저점수/구버전 칼럼을 Content × Viral Team v3로 제자리(in-place) 리프레시 초안 생성
+ */
+export async function generateRefreshBlogDraft(bot, openai, chatId, targetId = null) {
+  try {
+    const { existingPosts, activeTests, validPaths } = await fetchSiteContext();
+    let targetPost = null;
+    if (targetId != null && Number.isInteger(Number(targetId))) {
+      targetPost = existingPosts.find((p) => Number(p.id) === Number(targetId));
+      if (!targetPost) {
+        await bot.sendMessage(chatId, `⚠️ #${targetId} 번 칼럼을 찾을 수 없습니다.`);
+        return;
+      }
+    } else {
+      const scored = existingPosts
+        .map((p) => scoreExistingBlogPost(p, validPaths))
+        .sort((a, b) => a.score - b.score || a.id - b.id);
+      const lowest = scored.find((s) => s.grade !== 'A');
+      if (!lowest) {
+        await bot.sendMessage(chatId, '🎉 모든 발행 칼럼이 A등급입니다! 지금 리프레시가 필요한 글이 없습니다.');
+        return;
+      }
+      targetPost = existingPosts.find((p) => p.id === lowest.id);
+    }
+
+    const beforeScore = scoreExistingBlogPost(targetPost, validPaths);
+    const topicItem = {
+      slug: null,
+      keyword: targetPost.title,
+      category: targetPost.category || '심층분석',
+      bridgeLinks: inferRefreshBridgeLinks(targetPost, activeTests),
+    };
+
+    await bot.sendMessage(
+      chatId,
+      `♻️ [기존 칼럼 리프레시 v3 작성 중] #${targetPost.id} (${beforeScore.grade}등급 · ${beforeScore.score}점)\n\n` +
+        `📌 대상: ${targetPost.title}\n` +
+        `⚠️ 기존 이슈: ${beforeScore.issues.join(', ') || '품질 상향'}\n` +
+        `🔗 연결 대상: ${topicItem.bridgeLinks.map((l) => l.href).join(', ')}`
+    );
+
+    const { aiData, check, panel, modelsUsed, strategy } = await runContentTeam(openai, {
+      mode: 'refresh',
+      topicItem,
+      targetPost,
+      existingPosts,
+      validPaths,
+    });
+
+    const draftId = crypto.randomBytes(4).toString('hex');
+    pendingDrafts[draftId] = {
+      draftId,
+      mode: 'refresh',
+      targetPostId: targetPost.id,
+      createdAt: new Date().toISOString(),
+      topicItem,
+      aiData,
+      check,
+      panel,
+      modelUsed: `${modelsUsed.writer || '-'} + ${modelsUsed.editor || '-'}`,
+      status: 'pending',
+    };
+    saveJson(pendingDraftsPath, pendingDrafts);
+
+    const h2List = extractH2Headings(aiData.content)
+      .map((h, i) => `  ${i + 1}. ${h}`)
+      .join('\n');
+
+    const cardText = [
+      `♻️ [기존 칼럼 #${targetPost.id} 리프레시 승인 대기]`,
+      ``,
+      `• 기존: ${beforeScore.grade}등급(${beforeScore.score}점 · ${beforeScore.charCount}자) → 신규: ${check.charCount.toLocaleString()}자 · H2 ${check.h2Count}개 · 브릿지 ${check.bridgeLinks.length}개`,
+      `📌 새 제목: ${aiData.title}`,
+      `👥 5인 패널: 깊이 ${panel.depth} · 자연스러움 ${panel.natural} · 공유성 ${panel.shareWorthiness} · AI티 ${panel.aiSmell}`,
+      panel.verdictReason ? `💬 총평: ${panel.verdictReason}` : '',
+      strategy?.viralShareTrigger ? `🚀 공유 트리거: ${strategy.viralShareTrigger}` : '',
+      ``,
+      `📑 새 목차:\n${h2List || '  (목차 없음)'}`,
+      ``,
+      check.ok
+        ? `승인 시 URL(/blog/${targetPost.id})을 유지한 채 본문만 교체되고 스레드 재확산 초안이 생성됩니다.`
+        : `⛔ 품질 기준 미달:\n  • ${check.issues.join('\n  • ')}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const keyboard = check.ok
+      ? [
+          [{ text: '✅ 기존 글 업데이트 + 스레드 재확산', callback_data: `blog_refresh_${draftId}` }],
+          [
+            { text: '📄 본문 미리보기', callback_data: `blog_preview_${draftId}` },
+            { text: '🔄 다시 작성', callback_data: `blog_regen_${draftId}` },
+          ],
+          [{ text: '❌ 취소', callback_data: `blog_reject_${draftId}` }],
+        ]
+      : [
+          [
+            { text: '📄 본문 미리보기', callback_data: `blog_preview_${draftId}` },
+            { text: '🔄 다시 작성', callback_data: `blog_regen_${draftId}` },
+          ],
+          [{ text: '❌ 취소', callback_data: `blog_reject_${draftId}` }],
+        ];
+
+    await bot.sendMessage(chatId, cardText, {
+      reply_markup: { inline_keyboard: keyboard },
+    });
+  } catch (error) {
+    console.error('generateRefreshBlogDraft error:', error);
+    await bot.sendMessage(chatId, `❌ 리프레시 초안 생성 실패: ${error.message}`);
+  }
+}
+
+/**
+ * /blogaudit 전체 발행 글 A/B/C 품질 진단 리포트
+ */
+export async function sendBlogAuditReport(bot, chatId) {
+  try {
+    const { existingPosts, validPaths } = await fetchSiteContext();
+    const scored = existingPosts
+      .map((p) => scoreExistingBlogPost(p, validPaths))
+      .sort((a, b) => a.score - b.score || a.id - b.id);
+    const counts = { A: 0, B: 0, C: 0 };
+    for (const s of scored) counts[s.grade]++;
+    const top5 = scored
+      .slice(0, 5)
+      .map((s) => `  • #${s.id} [${s.grade}·${s.score}점] ${s.title.slice(0, 28)} (${s.issues[0] || '양호'})`)
+      .join('\n');
+
+    await bot.sendMessage(
+      chatId,
+      `📊 [블로그 품질 진단 리포트 — 총 ${scored.length}편]\n\n` +
+        `• A등급(80+): ${counts.A}편\n• B등급(55~79): ${counts.B}편\n• C등급(55 미만): ${counts.C}편\n\n` +
+        `♻️ 다음 리프레시 우선 대상 TOP 5:\n${top5}\n\n` +
+        `지금 리프레시 초안을 받으려면 /refreshblog 또는 /refreshblog [글ID] 를 입력하세요.`
+    );
+  } catch (err) {
+    await bot.sendMessage(chatId, `❌ 블로그 진단 실패: ${err.message}`);
   }
 }
 
@@ -369,10 +526,48 @@ export async function handleBridgeBlogCallback(bot, openai, query) {
 
   if (action === 'regen') {
     const prevTopic = draft.topicItem;
+    const prevMode = draft.mode;
+    const prevTargetId = draft.targetPostId;
     delete pendingDrafts[draftId];
     saveJson(pendingDraftsPath, pendingDrafts);
     await bot.editMessageReplyMarkup({ inline_keyboard: [] }, { chat_id: chatId, message_id: msgId }).catch(() => {});
-    await generateBridgeBlogDraft(bot, openai, chatId, null, prevTopic);
+    if (prevMode === 'refresh' && prevTargetId != null) {
+      await generateRefreshBlogDraft(bot, openai, chatId, prevTargetId);
+    } else {
+      await generateBridgeBlogDraft(bot, openai, chatId, null, prevTopic);
+    }
+    return true;
+  }
+
+  if (action === 'refresh') {
+    if (draft.status === 'publishing' || draft.status === 'published') {
+      await bot.sendMessage(chatId, 'ℹ️ 이미 업데이트 처리 중이거나 완료된 초안입니다.');
+      return true;
+    }
+    if (!draft.check?.ok) {
+      await bot.sendMessage(chatId, '⛔ 품질 게이트 미달 초안은 업데이트할 수 없습니다. 다시 작성해 주세요.');
+      return true;
+    }
+    draft.status = 'publishing';
+    saveJson(pendingDraftsPath, pendingDrafts);
+    try {
+      const updatedId = await updateExistingBlogPost(draft.targetPostId, draft.aiData);
+      draft.status = 'published';
+      delete pendingDrafts[draftId];
+      saveJson(pendingDraftsPath, pendingDrafts);
+      await bot.editMessageReplyMarkup({ inline_keyboard: [] }, { chat_id: chatId, message_id: msgId }).catch(() => {});
+      await bot.sendMessage(
+        chatId,
+        `♻️ [기존 칼럼 #${updatedId} 리프레시 완료!]\n\n📌 제목: ${draft.aiData.title}\n🔗 링크: https://mbtifinder.com/blog/${updatedId}\n(최대 5분 내 반영)\n\n이어서 Growth Team이 스레드 재확산 캠페인을 기획합니다...`
+      );
+      const { sendGrowthPackage } = await import('./growthTeam.js');
+      await sendGrowthPackage(bot, openai, chatId, `/blog/${updatedId}`, { sourceLabel: '기존 칼럼 고품질 리프레시' });
+    } catch (err) {
+      draft.status = 'pending';
+      saveJson(pendingDraftsPath, pendingDrafts);
+      console.error('Refresh publish error:', err);
+      await bot.sendMessage(chatId, `❌ 업데이트 중 오류 발생: ${err.message}`);
+    }
     return true;
   }
 
@@ -447,7 +642,7 @@ export async function sendBlogQueueStatus(bot, chatId) {
 
     await bot.sendMessage(
       chatId,
-      `📚 [브릿지 칼럼 대기 큐 현황]\n\n• 현재 발행된 글: ${existingPosts.length}편\n• 남은 고유 주제 큐: ${remaining.length}개\n• 자동 초안 스케줄: 매주 화·목 오전 10:00 (KST)\n\n다음 예정 주제 TOP 6:\n${preview || '(남은 주제 없음)'}\n\n지금 바로 다음 주제 초안을 받아보려면 /newblog 를 입력하세요.`
+      `📚 [브릿지 칼럼 대기 큐 현황]\n\n• 현재 발행된 글: ${existingPosts.length}편\n• 남은 고유 주제 큐: ${remaining.length}개\n• 자동 초안 스케줄: 주 3회 고품질 (화·목 신규 / 토 리프레시, 오전 10:00 KST)\n\n다음 예정 주제 TOP 6:\n${preview || '(남은 주제 없음)'}\n\n지금 바로 신규 초안은 /newblog, 기존 글 진단은 /blogaudit, 리프레시는 /refreshblog 를 입력하세요.`
     );
   } catch (err) {
     await bot.sendMessage(chatId, `❌ 큐 조회 실패: ${err.message}`);
@@ -455,10 +650,13 @@ export async function sendBlogQueueStatus(bot, chatId) {
 }
 
 /**
- * 매주 화요일(2) · 목요일(4) 오전 10:00 KST (UTC+9)에 승인용 초안 자동 배달
+ * P1-7 주 3회 고품질 승인형 스케줄러:
+ * - 매주 화요일(2) · 목요일(4) 오전 10:00 KST: 신규 고품질 브릿지 칼럼 초안
+ * - 매주 토요일(6) 오전 10:00 KST: 최저 점수 기존 칼럼 리프레시 초안 (B/C등급 존재 시)
  */
 export function scheduleTwiceWeeklyBridgeBlog(bot, openai) {
-  const TARGET_DAYS = new Set([2, 4]);
+  const NEW_DAYS = new Set([2, 4]);
+  const REFRESH_DAY = 6;
   const TARGET_HOUR_KST = 10;
   let lastTriggeredDateKey = null;
 
@@ -474,22 +672,23 @@ export function scheduleTwiceWeeklyBridgeBlog(bot, openai) {
     };
   }
 
-  console.log('📅 브릿지 칼럼 승인형 스케줄러 가동 완료 (매주 화·목 오전 10:00 KST — 텔레그램 승인 후 발행)');
+  console.log('📅 콘텐츠×바이럴 승인형 스케줄러 가동 완료 (주 3회: 화·목 신규 / 토 리프레시, 오전 10:00 KST)');
 
   setInterval(() => {
     const adminChatId = process.env.ADMIN_CHAT_ID;
     if (!adminChatId) return;
 
     const now = getKstNow();
-    if (
-      TARGET_DAYS.has(now.day) &&
-      now.hour === TARGET_HOUR_KST &&
-      now.minute === 0 &&
-      lastTriggeredDateKey !== now.dateKey
-    ) {
-      lastTriggeredDateKey = now.dateKey;
-      console.log(`⏰ [KST ${now.dateKey} 10:00] 주 2회 브릿지 칼럼 초안 자동 배달 시작`);
-      generateBridgeBlogDraft(bot, openai, adminChatId, null);
+    if (now.hour === TARGET_HOUR_KST && now.minute === 0 && lastTriggeredDateKey !== now.dateKey) {
+      if (NEW_DAYS.has(now.day)) {
+        lastTriggeredDateKey = now.dateKey;
+        console.log(`⏰ [KST ${now.dateKey} 10:00] 신규 고품질 칼럼 초안 자동 배달 시작`);
+        generateBridgeBlogDraft(bot, openai, adminChatId, null);
+      } else if (now.day === REFRESH_DAY) {
+        lastTriggeredDateKey = now.dateKey;
+        console.log(`⏰ [KST ${now.dateKey} 10:00] 토요일 기존 칼럼 리프레시 초안 자동 배달 시작`);
+        generateRefreshBlogDraft(bot, openai, adminChatId, null);
+      }
     }
   }, 30 * 1000);
 }

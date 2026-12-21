@@ -4,6 +4,14 @@ import { getBlogPosts, getBlogPostById } from '@/lib/queries';
 import Link from 'next/link';
 import { ArrowLeft, Calendar, Clock, BookOpen, Sparkles } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { ShareButtons } from '@/components/ShareButtons';
+import { mbtiTypes } from '@/lib/customTests/mbtiTypes';
+import { isValidMbtiCode, toCanonicalPair, type MBTICode } from '@/lib/customTests/mbtiCompatibility';
+import {
+  MBTI_VIRAL_ONELINERS,
+  getMbtiCharacterSrc,
+  getMbtiGroupTheme,
+} from '@/lib/customTests/mbtiViralMeta';
 
 export const revalidate = 3600;
 
@@ -98,6 +106,40 @@ export default async function BlogPostPage({
     ...allPosts.filter((p) => p.category === post.category && p.id !== post.id),
     ...allPosts.filter((p) => p.category !== post.category && p.id !== post.id),
   ].slice(0, 3);
+
+  const MBTI_REGEX = /\b(INTJ|INTP|ENTJ|ENTP|INFJ|INFP|ENFJ|ENFP|ISTJ|ISFJ|ESTJ|ESFJ|ISTP|ISFP|ESTP|ESFP)\b/gi;
+  const featuredCodes = Array.from(
+    new Set(
+      (`${post.title || ''} ${(post.tags || []).join(' ')}`.match(MBTI_REGEX) || []).map((c) =>
+        c.toUpperCase()
+      )
+    )
+  ).filter((c): c is MBTICode => isValidMbtiCode(c)).slice(0, 2);
+
+  const contentLinks = Array.from(
+    String(post.content || '').matchAll(/href=["'](\/[^"'#?]+)["']/gi)
+  ).map((m) => m[1].replace(/\/$/, '') || '/');
+  const testCtaMap: Array<{ prefix: string; label: string }> = [
+    { prefix: '/teto-egen', label: '테토 vs 에겐 진단하기' },
+    { prefix: '/hogu', label: '연애 호구력 테스트' },
+    { prefix: '/dopamine', label: '도파민 중독 테스트' },
+    { prefix: '/drunk', label: '나 술 취했나? 진단' },
+    { prefix: '/travelFriendCompatibility', label: '여행 메이트 궁합 테스트' },
+    { prefix: '/workLifeBalanceTest', label: '워라밸 성향 테스트' },
+    { prefix: '/subscriptionSpenderQuiz', label: '구독 소비 유형 테스트' },
+    { prefix: '/officePhoneUsageKkondaeLevel', label: '직장 꼰대력 테스트' },
+    { prefix: '/sbti', label: 'SBTI 성향 테스트' },
+  ];
+  const matchedTest = testCtaMap.find((item) =>
+    contentLinks.some((h) => h.toLowerCase() === item.prefix.toLowerCase())
+  );
+  const pairSlug = featuredCodes.length === 2 ? toCanonicalPair(featuredCodes[0], featuredCodes[1]) : null;
+  const primaryBridgeHref = pairSlug
+    ? `/compatibility/${pairSlug}`
+    : matchedTest?.prefix || (featuredCodes[0] ? `/type/${featuredCodes[0]}` : '/test');
+  const primaryBridgeLabel = pairSlug
+    ? `${featuredCodes[0]}·${featuredCodes[1]} 궁합 보기`
+    : matchedTest?.label || (featuredCodes[0] ? `${featuredCodes[0]} 백과 보기` : '무료 64문항 MBTI 검사');
 
   const ogImageAbs = `https://mbtifinder.com/api/og?${new URLSearchParams({
     mode: 'result',
@@ -201,32 +243,81 @@ export default async function BlogPostPage({
         </div>
       )}
 
-      {/* Editorial Note & Related Tool CTA */}
+      {/* Editorial Note & Viral Bridge CTA */}
       <div className="max-w-3xl mx-auto px-6 mt-10">
-        <div className="bg-gradient-to-br from-purple-50 to-pink-50 rounded-2xl border border-purple-100 p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center text-sm font-bold text-purple-700 mb-1">
-              <Sparkles size={16} className="mr-1.5" /> 나의 성향 직접 확인해보기
+        <div className="bg-gradient-to-br from-purple-50 via-pink-50 to-indigo-50 rounded-3xl border border-purple-100 p-6 space-y-5 shadow-sm">
+          {featuredCodes.length > 0 && (
+            <div className="grid sm:grid-cols-2 gap-3">
+              {featuredCodes.map((code) => {
+                const t = mbtiTypes[code];
+                const theme = getMbtiGroupTheme(code);
+                return (
+                  <Link
+                    key={code}
+                    href={`/type/${code}`}
+                    className="flex items-center gap-3.5 bg-white/95 rounded-2xl p-3.5 border border-white hover:shadow-md transition-all"
+                  >
+                    <img
+                      src={getMbtiCharacterSrc(code)}
+                      alt={`${code} ${t.title} 캐릭터`}
+                      width={60}
+                      height={60}
+                      className="w-14 h-14 rounded-xl object-cover shrink-0 border border-neutral-100"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-xs font-extrabold" style={{ color: theme.accent }}>
+                        {code} · {t.title}
+                      </div>
+                      <div className="text-xs font-semibold text-neutral-700 truncate">
+                        “{MBTI_VIRAL_ONELINERS[code]}”
+                      </div>
+                    </div>
+                  </Link>
+                );
+              })}
             </div>
-            <p className="text-sm text-neutral-600">
-              칼럼에서 다룬 성격 특성을 64문항 MBTI 검사와 16유형 백과에서 자세히 살펴보세요.
-            </p>
-          </div>
-          <div className="flex gap-2 shrink-0">
-            <Link
-              href="/test"
-              className="px-4 py-2 rounded-xl bg-neutral-900 text-white text-sm font-semibold hover:bg-neutral-800 transition-colors"
-            >
-              MBTI 검사
-            </Link>
-            <Link
-              href="/type"
-              className="px-4 py-2 rounded-xl bg-white text-neutral-800 border border-neutral-200 text-sm font-semibold hover:bg-neutral-50 transition-colors"
-            >
-              16유형 백과
-            </Link>
+          )}
+
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div>
+              <div className="flex items-center text-sm font-bold text-purple-700 mb-1">
+                <Sparkles size={16} className="mr-1.5" /> 내 성향·궁합 바로 확인해보기
+              </div>
+              <p className="text-sm text-neutral-600">
+                칼럼에서 다룬 패턴을 실제 진단 테스트와 16유형 백과에서 직접 확인해 보세요.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2 shrink-0">
+              <Link
+                href={primaryBridgeHref}
+                className="px-4 py-2.5 rounded-xl bg-neutral-900 text-white text-sm font-bold hover:bg-neutral-800 transition-colors"
+              >
+                {primaryBridgeLabel}
+              </Link>
+              {primaryBridgeHref !== '/test' && (
+                <Link
+                  href="/test"
+                  className="px-4 py-2.5 rounded-xl bg-white text-neutral-800 border border-neutral-200 text-sm font-semibold hover:bg-neutral-50 transition-colors"
+                >
+                  64문항 MBTI 검사
+                </Link>
+              )}
+            </div>
           </div>
         </div>
+
+        <ShareButtons
+          title={post.title}
+          shareText={`${post.title} · ${(post.excerpt || '').slice(0, 60)}`}
+          url={`https://mbtifinder.com/blog/${numId}`}
+          campaign={`blog_${numId}`}
+          kakao={{
+            imageUrl: ogImageAbs,
+            description: (post.excerpt || post.title).slice(0, 48),
+            ctaUrl: `https://mbtifinder.com${primaryBridgeHref}`,
+            ctaTitle: primaryBridgeLabel,
+          }}
+        />
 
         <p className="mt-4 text-xs text-neutral-500 leading-relaxed">
           ※ 본 칼럼은 자기이해와 일상 소통을 돕기 위해 MBTI Finder 편집팀이 정리한 참고용 콘텐츠이며, 의학적·임상적 심리 진단을 대체하지 않습니다. 내용 정정이나 의견은{' '}
