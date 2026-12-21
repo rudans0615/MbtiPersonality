@@ -63,6 +63,13 @@ export function loadKakao(): Promise<boolean> {
     return Promise.resolve(false);
   }
 
+  if (!KAKAO_JS_KEY) {
+    if (process.env.NODE_ENV !== 'production') {
+      console.warn('[kakaoShare] NEXT_PUBLIC_KAKAO_JS_KEY 미설정 — 링크 복사로 폴백합니다.');
+    }
+    return Promise.resolve(false);
+  }
+
   const existing = getKakaoGlobal();
   if (existing && initKakao(existing)) {
     return Promise.resolve(true);
