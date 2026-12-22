@@ -51,4 +51,4 @@ jobs:
           node-version: 22
 
       - name: Audit root production dependencies
-        run: npm audit --omit=dev --audit-level=critical
+        run: npm audit --omit=dev --audit-level=high

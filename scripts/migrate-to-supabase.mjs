@@ -94,7 +94,7 @@ async function migrateQuestionsAndOptions() {
               option_index: optIdx,
               text: typeof opt === 'string' ? opt : opt.text,
               type_code: typeof opt === 'object' ? (opt.type || null) : null,
-              score: typeof opt === 'object' ? (opt.score || null) : null
+              score: typeof opt === 'object' ? (opt.score ?? null) : null
             });
           });
         }
