@@ -29,12 +29,15 @@ description = "Hardcoded Kakao JavaScript SDK key"
 regex = '''(?i)(?:KAKAO_JS_KEY|kakao\.init)\s*[:=(]\s*["'][0-9a-f]{32}["']'''
 
 [allowlist]
-description = "Ignore example templates, lockfiles, and historical public Kakao browser key commits (migrated to NEXT_PUBLIC_KAKAO_JS_KEY)"
+description = "Ignore example templates, lockfiles, public CDN hostnames (false positive on generic-api-key), and historical public Kakao browser key commits (migrated to NEXT_PUBLIC_KAKAO_JS_KEY)"
 paths = [
   '''\.env\.example$''',
   '''scripts/cms-bot/\.env\.example$''',
   '''package-lock\.json$''',
   '''scripts/cms-bot/package-lock\.json$''',
+]
+regexes = [
+  '''^(?:thumbnail\d+|image\d+|api-gateway)\.(?:coupangcdn|coupang)\.com$''',
 ]
 commits = [
   "11b7ed0cb58fb841793b7d2fab97afaee9234680",
