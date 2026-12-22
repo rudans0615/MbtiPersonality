@@ -727,13 +727,254 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    // 3. 개별 테스트 결과 공유 카드
+    // 3. 개별 테스트 결과 공유 카드 (1200x630 & 인스타 스토리 1080x1920)
     if (mode === 'result') {
       const testTitle = (searchParams.get('testTitle') || '심리테스트 결과').slice(0, 40);
       const resultTitle = (searchParams.get('resultTitle') || '나의 성격유형').slice(0, 40);
-      const subtitle = (searchParams.get('subtitle') || '너는 어떤 유형이 나올까?').slice(0, 50);
-      const brand = 'MBTIFINDER.COM';
-      const fontData = await loadKoreanFont(`${testTitle}${resultTitle}${subtitle}${brand}`);
+      const subtitle = (searchParams.get('subtitle') || '너는 어떤 유형이 나올까?').slice(0, 60);
+      const nick = sanitizeNickname(searchParams.get('n'));
+      const rawAccent = (searchParams.get('accent') || '').trim();
+      const rawBg = (searchParams.get('bg') || '').trim();
+      const accent = /^#[0-9a-fA-F]{6}$/.test(rawAccent) ? rawAccent : '#db2777';
+      const bg = /^#[0-9a-fA-F]{6}$/.test(rawBg) ? rawBg : '#fdf2f8';
+
+      const tetoParam = searchParams.get('teto');
+      const parsedTeto = tetoParam !== null && tetoParam !== '' ? Number(tetoParam) : NaN;
+      const tetoPct =
+        Number.isFinite(parsedTeto) && parsedTeto >= 0 && parsedTeto <= 100
+          ? Math.round(parsedTeto)
+          : null;
+      const egenPct = tetoPct !== null ? 100 - tetoPct : null;
+
+      const traits = (searchParams.get('traits') || '')
+        .split('|')
+        .map((s) => s.trim().slice(0, 20))
+        .filter(Boolean)
+        .slice(0, 3);
+
+      const ownerBadge = nick ? `${nick}님의 결과` : testTitle;
+      const shareBadge = nick ? `${nick}님의 ${testTitle}` : testTitle;
+      const storyFooter = '너는 뭐 나올 것 같아? · mbtifinder.com';
+      const ctaPill = '나도 해보고 비교하기 →';
+      const brand = 'mbtifinder.com';
+      const barLabels = tetoPct !== null ? `테토 ${tetoPct}% 에겐 ${egenPct}%` : '';
+      const fontData = await loadKoreanFont(
+        [
+          ownerBadge,
+          shareBadge,
+          testTitle,
+          resultTitle,
+          subtitle,
+          storyFooter,
+          ctaPill,
+          brand,
+          barLabels,
+          '#',
+          ...traits,
+        ].join('')
+      );
+
+      if (layoutType === 'story') {
+        return new ImageResponse(
+          (
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                width: '100%',
+                height: '100%',
+                backgroundColor: bg,
+                fontFamily: fontData ? '"Noto Sans KR", sans-serif' : 'sans-serif',
+                padding: '220px 72px 260px 72px',
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  width: '100%',
+                  height: '100%',
+                  backgroundColor: 'rgba(255,255,255,0.96)',
+                  borderRadius: 56,
+                  padding: '84px 64px',
+                  boxShadow: '0 24px 60px rgba(17,24,39,0.08)',
+                  textAlign: 'center',
+                }}
+              >
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 18 }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      backgroundColor: bg,
+                      color: accent,
+                      fontSize: 32,
+                      fontWeight: 700,
+                      padding: '12px 32px',
+                      borderRadius: 999,
+                      border: `2px solid ${accent}33`,
+                    }}
+                  >
+                    {ownerBadge}
+                  </div>
+                  {nick && (
+                    <div style={{ display: 'flex', fontSize: 30, fontWeight: 700, color: '#6b7280' }}>
+                      {testTitle}
+                    </div>
+                  )}
+                </div>
+
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    width: '100%',
+                    gap: 34,
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      fontSize: 82,
+                      fontWeight: 700,
+                      color: '#111827',
+                      lineHeight: 1.2,
+                      textAlign: 'center',
+                    }}
+                  >
+                    {resultTitle}
+                  </div>
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'center',
+                      alignItems: 'center',
+                      backgroundColor: bg,
+                      color: '#1f2937',
+                      fontSize: 34,
+                      fontWeight: 700,
+                      padding: '22px 34px',
+                      borderRadius: 28,
+                      lineHeight: 1.35,
+                      width: '100%',
+                    }}
+                  >
+                    {subtitle}
+                  </div>
+
+                  {tetoPct !== null && egenPct !== null && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        width: '100%',
+                        gap: 16,
+                        marginTop: 8,
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          width: '100%',
+                          height: 44,
+                          borderRadius: 999,
+                          overflow: 'hidden',
+                          backgroundColor: '#f3f4f6',
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: 'flex',
+                            width: `${tetoPct}%`,
+                            height: '100%',
+                            backgroundColor: '#2563eb',
+                          }}
+                        />
+                        <div
+                          style={{
+                            display: 'flex',
+                            width: `${egenPct}%`,
+                            height: '100%',
+                            backgroundColor: '#ec4899',
+                          }}
+                        />
+                      </div>
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          width: '100%',
+                          fontSize: 32,
+                          fontWeight: 700,
+                        }}
+                      >
+                        <div style={{ display: 'flex', color: '#2563eb' }}>{`테토 ${tetoPct}%`}</div>
+                        <div style={{ display: 'flex', color: '#db2777' }}>{`에겐 ${egenPct}%`}</div>
+                      </div>
+                    </div>
+                  )}
+
+                  {traits.length > 0 && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        justifyContent: 'center',
+                        gap: 14,
+                        width: '100%',
+                        marginTop: 8,
+                      }}
+                    >
+                      {traits.map((t, i) => (
+                        <div
+                          key={i}
+                          style={{
+                            display: 'flex',
+                            backgroundColor: '#f3f4f6',
+                            color: '#374151',
+                            fontSize: 28,
+                            fontWeight: 700,
+                            padding: '12px 24px',
+                            borderRadius: 999,
+                          }}
+                        >
+                          {`#${t}`}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    backgroundColor: '#111827',
+                    color: '#ffffff',
+                    fontSize: 30,
+                    fontWeight: 700,
+                    padding: '22px 44px',
+                    borderRadius: 999,
+                  }}
+                >
+                  {storyFooter}
+                </div>
+              </div>
+            </div>
+          ),
+          {
+            width: 1080,
+            height: 1920,
+            fonts: fontData ? [{ name: 'Noto Sans KR', data: fontData, weight: 700, style: 'normal' }] : [],
+          }
+        );
+      }
 
       return new ImageResponse(
         (
@@ -745,36 +986,113 @@ export async function GET(request: NextRequest) {
               justifyContent: 'center',
               width: '100%',
               height: '100%',
-              background: 'linear-gradient(135deg, #fde2e4 0%, #e2ece9 50%, #dfe7fd 100%)',
+              backgroundColor: bg,
               fontFamily: fontData ? '"Noto Sans KR", sans-serif' : 'sans-serif',
-              padding: '56px',
+              padding: '44px 52px',
             }}
           >
             <div
               style={{
                 display: 'flex',
                 flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                background: 'rgba(255,255,255,0.94)',
-                borderRadius: 48,
-                padding: '52px 68px',
+                justifyContent: 'space-between',
+                backgroundColor: 'rgba(255,255,255,0.96)',
+                borderRadius: 44,
+                padding: '46px 60px',
                 width: '100%',
                 height: '100%',
-                textAlign: 'center',
+                boxShadow: '0 20px 50px rgba(17,24,39,0.08)',
               }}
             >
-              <div style={{ display: 'flex', fontSize: 28, fontWeight: 700, color: '#db2777', marginBottom: 20 }}>
-                {testTitle}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    backgroundColor: bg,
+                    color: accent,
+                    fontSize: 26,
+                    fontWeight: 700,
+                    padding: '10px 26px',
+                    borderRadius: 999,
+                    border: `2px solid ${accent}33`,
+                  }}
+                >
+                  {shareBadge}
+                </div>
+                <div style={{ display: 'flex', fontSize: 22, fontWeight: 700, color: '#9ca3af' }}>
+                  {brand}
+                </div>
               </div>
-              <div style={{ display: 'flex', fontSize: 60, fontWeight: 700, color: '#111827', lineHeight: 1.25, marginBottom: 24 }}>
-                {resultTitle}
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 18, width: '100%' }}>
+                <div style={{ display: 'flex', fontSize: 62, fontWeight: 700, color: '#111827', lineHeight: 1.2 }}>
+                  {resultTitle}
+                </div>
+                <div style={{ display: 'flex', fontSize: 28, fontWeight: 700, color: '#4b5563', lineHeight: 1.35 }}>
+                  {subtitle}
+                </div>
+
+                {tetoPct !== null && egenPct !== null && (
+                  <div style={{ display: 'flex', flexDirection: 'column', width: '100%', gap: 10, marginTop: 6 }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        width: '100%',
+                        height: 28,
+                        borderRadius: 999,
+                        overflow: 'hidden',
+                        backgroundColor: '#f3f4f6',
+                      }}
+                    >
+                      <div style={{ display: 'flex', width: `${tetoPct}%`, height: '100%', backgroundColor: '#2563eb' }} />
+                      <div style={{ display: 'flex', width: `${egenPct}%`, height: '100%', backgroundColor: '#ec4899' }} />
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', fontSize: 24, fontWeight: 700 }}>
+                      <div style={{ display: 'flex', color: '#2563eb' }}>{`테토 ${tetoPct}%`}</div>
+                      <div style={{ display: 'flex', color: '#db2777' }}>{`에겐 ${egenPct}%`}</div>
+                    </div>
+                  </div>
+                )}
+
+                {traits.length > 0 && (
+                  <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 4 }}>
+                    {traits.map((t, i) => (
+                      <div
+                        key={i}
+                        style={{
+                          display: 'flex',
+                          backgroundColor: '#f3f4f6',
+                          color: '#374151',
+                          fontSize: 22,
+                          fontWeight: 700,
+                          padding: '8px 20px',
+                          borderRadius: 999,
+                        }}
+                      >
+                        {`#${t}`}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
-              <div style={{ display: 'flex', fontSize: 28, fontWeight: 700, color: '#4b5563', marginBottom: 36 }}>
-                {subtitle}
-              </div>
-              <div style={{ display: 'flex', fontSize: 24, fontWeight: 700, color: '#6b7280', letterSpacing: 2 }}>
-                {brand}
+
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+                <div style={{ display: 'flex', fontSize: 24, fontWeight: 700, color: '#6b7280' }}>
+                  {brand}
+                </div>
+                <div
+                  style={{
+                    display: 'flex',
+                    backgroundColor: '#111827',
+                    color: '#ffffff',
+                    fontSize: 24,
+                    fontWeight: 700,
+                    padding: '14px 32px',
+                    borderRadius: 999,
+                  }}
+                >
+                  {ctaPill}
+                </div>
               </div>
             </div>
           </div>

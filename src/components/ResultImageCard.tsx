@@ -1,7 +1,7 @@
 "use client";
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Download, Check } from 'lucide-react';
+import { Download, Check, Loader2 } from 'lucide-react';
 
 interface ResultImageCardProps {
   testTitle: string;
@@ -10,24 +10,73 @@ interface ResultImageCardProps {
   resultSubtitle?: string;
   characteristics?: string[];
   siteUrl?: string;
+  storyImageUrl?: string;
+  storyFileName?: string;
 }
 
-export function ResultImageCard({ testTitle, resultTitle, resultEmoji, resultSubtitle, characteristics, siteUrl = 'mbtifinder.com' }: ResultImageCardProps) {
+export function ResultImageCard({ testTitle, resultTitle, resultEmoji, resultSubtitle, characteristics, siteUrl = 'mbtifinder.com', storyImageUrl, storyFileName }: ResultImageCardProps) {
   const cardRef = useRef<HTMLDivElement>(null);
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const shareOrDownloadBlob = async (blob: Blob, fileName: string) => {
+    if (
+      typeof File !== 'undefined' &&
+      typeof navigator !== 'undefined' &&
+      typeof navigator.share === 'function'
+    ) {
+      const file = new File([blob], fileName, { type: 'image/png' });
+      if (navigator.canShare?.({ files: [file] })) {
+        try {
+          await navigator.share({
+            files: [file],
+            title: `${testTitle} 결과: ${resultTitle}`,
+            text: `${resultTitle} — ${siteUrl}`,
+          });
+          setSaved(true);
+          setTimeout(() => setSaved(false), 2000);
+          return;
+        } catch (shareErr) {
+          if ((shareErr as DOMException)?.name === 'AbortError') return;
+        }
+      }
+    }
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.download = fileName;
+    link.href = objectUrl;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    setSaved(true);
+    setTimeout(() => setSaved(false), 2000);
+  };
 
   const handleSave = async () => {
+    if (saving) return;
     if (typeof window !== "undefined" && (window as any).gtag) {
       (window as any).gtag('event', 'share_clicked', {
-        platform: 'image_download',
+        platform: storyImageUrl ? 'story_image' : 'image_download',
         test_path: window.location.pathname
       });
     }
 
-    if (!cardRef.current) return;
-
+    setSaving(true);
     try {
-      // Dynamic import to avoid SSR issues
+      const fileName = storyFileName || `${testTitle}-결과.png`;
+      if (storyImageUrl) {
+        try {
+          const res = await fetch(storyImageUrl);
+          if (res.ok) {
+            const blob = await res.blob();
+            await shareOrDownloadBlob(blob, fileName);
+            return;
+          }
+        } catch {
+          // Fall back to client-side html2canvas capture if server OG fetch fails
+        }
+      }
+
+      if (!cardRef.current) return;
       const html2canvas = (await import('html2canvas')).default;
       const canvas = await html2canvas(cardRef.current, {
         scale: 2,
@@ -35,43 +84,23 @@ export function ResultImageCard({ testTitle, resultTitle, resultEmoji, resultSub
         useCORS: true,
       });
 
-      const fileName = `${testTitle}-결과.png`;
       const blob = await new Promise<Blob | null>((resolve) =>
         canvas.toBlob(resolve, 'image/png')
       );
-
-      if (
-        blob &&
-        typeof File !== 'undefined' &&
-        typeof navigator !== 'undefined' &&
-        typeof navigator.share === 'function'
-      ) {
-        const file = new File([blob], fileName, { type: 'image/png' });
-        if (navigator.canShare?.({ files: [file] })) {
-          try {
-            await navigator.share({
-              files: [file],
-              title: `${testTitle} 결과: ${resultTitle}`,
-              text: `${resultTitle} — ${siteUrl}`,
-            });
-            setSaved(true);
-            setTimeout(() => setSaved(false), 2000);
-            return;
-          } catch (shareErr) {
-            if ((shareErr as DOMException)?.name === 'AbortError') return;
-          }
-        }
+      if (blob) {
+        await shareOrDownloadBlob(blob, fileName);
+      } else {
+        const link = document.createElement('a');
+        link.download = fileName;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        setSaved(true);
+        setTimeout(() => setSaved(false), 2000);
       }
-
-      const link = document.createElement('a');
-      link.download = fileName;
-      link.href = canvas.toDataURL('image/png');
-      link.click();
-
-      setSaved(true);
-      setTimeout(() => setSaved(false), 2000);
     } catch (err) {
       console.error('Image save failed:', err);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -123,6 +152,7 @@ export function ResultImageCard({ testTitle, resultTitle, resultEmoji, resultSub
       {/* Save Button */}
       <Button
         onClick={handleSave}
+        disabled={saving}
         className={`w-full mt-4 py-6 rounded-2xl text-[1rem] font-bold transition-all ${
           saved
             ? 'bg-green-500 hover:bg-green-600 text-white'
@@ -130,8 +160,12 @@ export function ResultImageCard({ testTitle, resultTitle, resultEmoji, resultSub
         }`}
         variant="outline"
       >
-        {saved ? (
+        {saving ? (
+          <><Loader2 size={20} className="mr-2 animate-spin" /> 스토리 이미지 생성 중...</>
+        ) : saved ? (
           <><Check size={20} className="mr-2" /> 저장 완료!</>
+        ) : storyImageUrl ? (
+          <><Download size={20} className="mr-2" /> 인스타 스토리 카드 저장·공유 (9:16) 📸</>
         ) : (
           <><Download size={20} className="mr-2" /> 내 결과 이미지 저장·공유하기 📸</>
         )}

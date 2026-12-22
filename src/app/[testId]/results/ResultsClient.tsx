@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useEffect, Suspense } from "react";
+import { useRef, useEffect, useState, Suspense } from "react";
 import { resolveGenericResult } from "@/lib/customTests/resolveGenericResult";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -10,11 +10,17 @@ import { ShareButtons } from "@/components/ShareButtons";
 import { ResultImageCard } from "@/components/ResultImageCard";
 import RelatedTests from "@/components/RelatedTests";
 import { IS_ADSENSE_REVIEW_MODE } from "@/lib/siteConfig";
-import { buildResultOgUrl } from "@/lib/kakaoShare";
+import {
+  buildPersonalTestShareUrl,
+  buildResultStoryOgUrl,
+  getGenericTestTheme,
+  sanitizeNickname,
+} from "@/lib/customTests/viralShareMeta";
 import { Loader2, RotateCcw, Zap } from "lucide-react";
 
 function ResultsContent({ testId, testInfo, allKeys, resultsData, qLen, scoring, availableTests }: any) {
   const searchParams = useSearchParams();
+  const [nickname, setNickname] = useState("");
   const resolution = resolveGenericResult(searchParams, resultsData, scoring);
   const resultKey = resolution.key;
   const reported = useRef(new Set<string>());
@@ -41,6 +47,35 @@ function ResultsContent({ testId, testInfo, allKeys, resultsData, qLen, scoring,
   </section>;
   const result = resultsData[resolution.key];
   const heroGradient = testInfo.color || "from-pink-400 via-purple-400 to-indigo-400";
+  const cleanNick = sanitizeNickname(nickname);
+  const viralTheme = getGenericTestTheme(testId);
+  const personalUrl = buildPersonalTestShareUrl({
+    testId,
+    code: resultKey || "",
+    nickname: cleanNick,
+  });
+  const shareOgUrl = buildResultStoryOgUrl({
+    testId,
+    testTitle: testInfo.title,
+    resultTitle: result.title,
+    subtitle: result.subtitle || (result.description || "").slice(0, 48),
+    nickname: cleanNick,
+    traits: (result.characteristics || []).slice(0, 3),
+    accent: viralTheme.accent,
+    bg: viralTheme.pastelBg,
+    layoutType: "share",
+  });
+  const storyOgUrl = buildResultStoryOgUrl({
+    testId,
+    testTitle: testInfo.title,
+    resultTitle: result.title,
+    subtitle: result.subtitle || (result.description || "").slice(0, 48),
+    nickname: cleanNick,
+    traits: (result.characteristics || []).slice(0, 3),
+    accent: viralTheme.accent,
+    bg: viralTheme.pastelBg,
+    layoutType: "story",
+  });
 
   return (
     <>
@@ -66,12 +101,26 @@ function ResultsContent({ testId, testInfo, allKeys, resultsData, qLen, scoring,
 
           <p className="text-sm text-neutral-500 mb-6">재미와 자기이해를 위한 참고용 테스트이며, 전문적인 심리 평가나 의학적 진단을 대신하지 않습니다.</p>
 
+          <div className="max-w-xs mx-auto mb-5">
+            <input
+              type="text"
+              value={nickname}
+              onChange={(e) => setNickname(e.target.value)}
+              maxLength={10}
+              placeholder="내 이름 넣기 (선택 · 공유 카드 표시)"
+              aria-label="공유 카드에 표시할 닉네임"
+              className="w-full text-center text-sm font-medium rounded-full border border-neutral-200 bg-white px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-pink-300"
+            />
+          </div>
+
           <ResultImageCard
             testTitle={testInfo.title}
             resultTitle={result.title}
             resultEmoji={result.emoji || "✨"}
             resultSubtitle={result.subtitle}
             characteristics={result.characteristics}
+            storyImageUrl={storyOgUrl}
+            storyFileName={`${testInfo.title}-${result.title}-스토리.png`}
           />
 
           {result.characteristics && result.characteristics.length > 0 && (
@@ -102,11 +151,20 @@ function ResultsContent({ testId, testInfo, allKeys, resultsData, qLen, scoring,
 
           <div className="text-center space-y-5 mt-10">
             <ShareButtons
-              title={`나의 ${testInfo.title} 결과: ${result.title}`}
-              shareText={`나의 ${testInfo.title} 결과는 '${result.title}'! 너는 뭐가 나올까? 👉`}
-              url={query ? `https://mbtifinder.com/${testId}/results?${query}` : `https://mbtifinder.com/${testId}`}
+              title={
+                cleanNick
+                  ? `${cleanNick}님의 ${testInfo.title} 결과: ${result.title}`
+                  : `나의 ${testInfo.title} 결과: ${result.title}`
+              }
+              shareText={
+                cleanNick
+                  ? `${cleanNick}님의 ${testInfo.title} 결과는 '${result.title}'! 너랑 같을까 다를까? 👉`
+                  : `나의 ${testInfo.title} 결과는 '${result.title}'! 너는 뭐가 나올까? 👉`
+              }
+              url={personalUrl}
+              campaign={testId}
               kakao={{
-                imageUrl: buildResultOgUrl(testInfo.title, result.title, result.subtitle || undefined),
+                imageUrl: shareOgUrl,
                 description: result.subtitle || `나의 ${testInfo.title} 결과는 '${result.title}'`,
                 ctaUrl: `https://mbtifinder.com/${testId}`,
                 ctaTitle: "나도 테스트하기",

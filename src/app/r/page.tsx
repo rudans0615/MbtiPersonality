@@ -16,25 +16,122 @@ import {
   sanitizeNickname,
   serializeBreakdownToP,
 } from '@/lib/customTests/mbtiViralMeta';
+import { tetoEgenTypes, getCompatibilityDescription } from '@/lib/customTests/tetoEgenTypes';
+import {
+  TETO_EGEN_VIRAL_META,
+  buildResultStoryOgUrl,
+  clampTetoPercent,
+  getGenericTestTheme,
+} from '@/lib/customTests/viralShareMeta';
+import { getTestById, getResultTypes } from '@/lib/queries';
 import { SharedLandingTracker } from './SharedLandingTracker';
 
 export const dynamic = 'force-dynamic';
 
 type SharedResultPageProps = {
-  searchParams: Promise<{ c?: string; p?: string; n?: string }>;
+  searchParams: Promise<{ c?: string; p?: string; n?: string; t?: string; code?: string }>;
 };
 
 export async function generateMetadata({ searchParams }: SharedResultPageProps): Promise<Metadata> {
-  const { c, p, n } = await searchParams;
+  const { c, p, n, t, code } = await searchParams;
+  const testId = (t || '').trim();
+  const nick = sanitizeNickname(n);
+
+  // Branch 1: 테토 vs 에겐 개인 결과 공유
+  if (testId === 'teto-egen' && code && Object.prototype.hasOwnProperty.call(tetoEgenTypes, code)) {
+    const typeData = tetoEgenTypes[code];
+    const meta = TETO_EGEN_VIRAL_META[code] || TETO_EGEN_VIRAL_META.EGEN_F;
+    const tetoPct = clampTetoPercent(p, typeData.percentage.teto);
+    const egenPct = 100 - tetoPct;
+    const ogUrl = buildResultStoryOgUrl({
+      testId: 'teto-egen',
+      testTitle: '테토 vs 에겐 성향 진단',
+      resultTitle: typeData.title,
+      subtitle: meta.oneLiner,
+      nickname: nick,
+      tetoPct,
+      traits: typeData.characteristics.slice(0, 3),
+      accent: meta.accent,
+      bg: meta.pastelBg,
+      layoutType: 'share',
+    });
+    const title = nick
+      ? `${nick}님의 테토·에겐 결과: ${typeData.title} (테토 ${tetoPct}%)`
+      : `테토·에겐 결과: ${typeData.title} (테토 ${tetoPct}%)`;
+    const description = `테토 ${tetoPct}% · 에겐 ${egenPct}% · ${meta.oneLiner}`;
+    return {
+      title,
+      description,
+      robots: { index: false, follow: true },
+      openGraph: {
+        title: `${title} | MBTI Finder`,
+        description,
+        type: 'website',
+        images: [{ url: ogUrl, width: 1200, height: 630, alt: title }],
+      },
+      twitter: {
+        card: 'summary_large_image',
+        title: `${title} | MBTI Finder`,
+        description,
+        images: [ogUrl],
+      },
+    };
+  }
+
+  // Branch 2: DB 기반 모든 테스트 개인 결과 공유 (hogu, dopamine, sbti 등)
+  if (testId && code) {
+    const [testInfo, resultsMap] = await Promise.all([
+      getTestById(testId).catch(() => null),
+      getResultTypes(testId).catch(() => ({} as Record<string, any>)),
+    ]);
+    const result = resultsMap[code];
+    if (testInfo?.is_available && result) {
+      const theme = getGenericTestTheme(testId);
+      const subtitle = result.subtitle || (result.description || '').slice(0, 48);
+      const ogUrl = buildResultStoryOgUrl({
+        testId,
+        testTitle: testInfo.title,
+        resultTitle: result.title,
+        subtitle,
+        nickname: nick,
+        traits: (result.characteristics || []).slice(0, 3),
+        accent: theme.accent,
+        bg: theme.pastelBg,
+        layoutType: 'share',
+      });
+      const title = nick
+        ? `${nick}님의 ${testInfo.title} 결과: ${result.title}`
+        : `${testInfo.title} 결과: ${result.title}`;
+      const description = `${subtitle} · 나도 해보고 친구랑 결과 비교해보세요.`;
+      return {
+        title,
+        description,
+        robots: { index: false, follow: true },
+        openGraph: {
+          title: `${title} | MBTI Finder`,
+          description,
+          type: 'website',
+          images: [{ url: ogUrl, width: 1200, height: 630, alt: title }],
+        },
+        twitter: {
+          card: 'summary_large_image',
+          title: `${title} | MBTI Finder`,
+          description,
+          images: [ogUrl],
+        },
+      };
+    }
+  }
+
+  // Branch 3: 기존 MBTI 개인 결과 공유 (100% 유지)
   const upper = (c || '').toUpperCase();
   if (!isValidMbtiCode(upper)) {
     return {
-      title: 'MBTI 검사 결과 공유',
+      title: '심리테스트 결과 공유',
       robots: { index: false, follow: true },
     };
   }
 
-  const nick = sanitizeNickname(n);
   const breakdown = parseBreakdownFromParams(upper, p);
   const pNormalized = serializeBreakdownToP(breakdown, upper);
   const shortTitle = getMbtiShortTitle(upper);
@@ -71,7 +168,206 @@ export async function generateMetadata({ searchParams }: SharedResultPageProps):
 }
 
 export default async function SharedResultPage({ searchParams }: SharedResultPageProps) {
-  const { c, p, n } = await searchParams;
+  const { c, p, n, t, code: rawTestCode } = await searchParams;
+  const testId = (t || '').trim();
+  const nick = sanitizeNickname(n);
+
+  // Branch 1: 테토 vs 에겐 친구 도전 랜딩
+  if (testId === 'teto-egen') {
+    if (!rawTestCode || !Object.prototype.hasOwnProperty.call(tetoEgenTypes, rawTestCode)) {
+      redirect('/teto-egen');
+    }
+    const typeData = tetoEgenTypes[rawTestCode];
+    const meta = TETO_EGEN_VIRAL_META[rawTestCode] || TETO_EGEN_VIRAL_META.EGEN_F;
+    const tetoPct = clampTetoPercent(p, typeData.percentage.teto);
+    const egenPct = 100 - tetoPct;
+    const bestPartner = tetoEgenTypes[meta.bestCode];
+    const whoLabel = nick || typeData.title;
+    const ctaHref = nick
+      ? `/teto-egen?from=${encodeURIComponent(rawTestCode)}&name=${encodeURIComponent(nick)}`
+      : `/teto-egen?from=${encodeURIComponent(rawTestCode)}`;
+
+    return (
+      <section className="min-h-screen bg-neutral-50 pt-24 pb-16 px-4">
+        <SharedLandingTracker
+          testId="teto-egen"
+          code={rawTestCode}
+          hasNickname={Boolean(nick)}
+          borderlineCount={Math.abs(tetoPct - egenPct) <= 16 ? 1 : 0}
+        />
+
+        <div className="max-w-lg mx-auto space-y-5">
+          <div
+            className="rounded-2xl px-4 py-3 text-center text-sm font-bold shadow-sm border border-white/80"
+            style={{ backgroundColor: meta.pastelBg, color: meta.badgeText }}
+          >
+            {nick ? `${nick}님의 테토·에겐 결과가 도착했어요` : '친구의 테토·에겐 결과가 도착했어요'}
+          </div>
+
+          <div className="bg-white rounded-[2rem] border border-neutral-200/80 shadow-md p-6 sm:p-8 text-center">
+            <div className="text-6xl mb-4">{typeData.emoji}</div>
+            <h1 className="text-3xl sm:text-4xl font-black text-neutral-900 tracking-tight mb-2">
+              {typeData.title}
+            </h1>
+            <p
+              className="inline-block text-sm sm:text-base font-bold px-4 py-2 rounded-2xl mb-6 break-keep"
+              style={{ backgroundColor: meta.pastelBg, color: '#1F2937' }}
+            >
+              “{meta.oneLiner}”
+            </p>
+
+            {/* 듀얼 테토-에겐 바 */}
+            <div className="bg-neutral-50 rounded-2xl p-4 sm:p-5 border border-neutral-100 mb-5">
+              <div className="h-5 rounded-full overflow-hidden flex bg-neutral-200/80 mb-2.5">
+                <div className="bg-blue-600 h-full" style={{ width: `${tetoPct}%` }} />
+                <div className="bg-pink-500 h-full" style={{ width: `${egenPct}%` }} />
+              </div>
+              <div className="flex justify-between text-sm font-extrabold">
+                <span className="text-blue-600">💪 테토 {tetoPct}%</span>
+                <span className="text-pink-600">🌸 에겐 {egenPct}%</span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap justify-center gap-2">
+              {typeData.characteristics.slice(0, 3).map((trait) => (
+                <span
+                  key={trait}
+                  className="text-xs font-bold px-3 py-1.5 rounded-full"
+                  style={{ backgroundColor: meta.badgeBg, color: meta.badgeText }}
+                >
+                  #{trait}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          <div className="bg-gradient-to-br from-rose-50 via-pink-50 to-indigo-50 rounded-[2rem] border-2 border-pink-200/80 p-6 text-center shadow-sm">
+            <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-rose-600 mb-2">
+              <Heart size={14} className="fill-rose-500 text-rose-500" />
+              2인 테토·에겐 케미 비교
+            </div>
+            <h2 className="text-xl font-extrabold text-neutral-900 mb-2">
+              {whoLabel}님과 나는 몇 % 맞을까?
+            </h2>
+            {bestPartner && (
+              <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed mb-4 break-keep">
+                {typeData.title}의 찰떡 궁합은 <strong>{bestPartner.emoji} {bestPartner.title}</strong>!{' '}
+                {getCompatibilityDescription(rawTestCode, meta.bestCode)}
+              </p>
+            )}
+            <div className="inline-flex items-center gap-2 bg-white/90 border border-pink-200 rounded-2xl px-6 py-3 mb-5 shadow-sm">
+              <Lock size={18} className="text-pink-500" />
+              <span className="text-2xl font-black text-neutral-800 tracking-wider select-none blur-[2px]">
+                88%
+              </span>
+              <span className="text-sm font-bold text-pink-600">??%</span>
+            </div>
+
+            <Link href={ctaHref} className="block">
+              <Button className="w-full h-14 rounded-2xl bg-neutral-900 hover:bg-neutral-800 text-white text-base font-extrabold shadow-lg flex items-center justify-center gap-2">
+                <Sparkles size={18} className="text-pink-300" />
+                나도 진단하고 케미 확인하기
+                <ArrowRight size={18} />
+              </Button>
+            </Link>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  // Branch 2: DB 기반 모든 테스트 친구 도전 랜딩 (hogu, dopamine, sbti 등)
+  if (testId) {
+    const [testInfo, resultsMap] = await Promise.all([
+      getTestById(testId).catch(() => null),
+      getResultTypes(testId).catch(() => ({} as Record<string, any>)),
+    ]);
+    const result = rawTestCode ? resultsMap[rawTestCode] : null;
+    if (!testInfo?.is_available || !result) {
+      redirect(testInfo?.is_available ? `/${testId}` : '/');
+    }
+    const theme = getGenericTestTheme(testId);
+    const whoLabel = nick || '친구';
+    const ctaHref = `/${testId}?from=${encodeURIComponent(rawTestCode || '')}`;
+
+    return (
+      <section className="min-h-screen bg-neutral-50 pt-24 pb-16 px-4">
+        <SharedLandingTracker
+          testId={testId}
+          code={rawTestCode || 'unknown'}
+          hasNickname={Boolean(nick)}
+          borderlineCount={0}
+        />
+
+        <div className="max-w-lg mx-auto space-y-5">
+          <div
+            className="rounded-2xl px-4 py-3 text-center text-sm font-bold shadow-sm border border-white/80"
+            style={{ backgroundColor: theme.pastelBg, color: theme.badgeText }}
+          >
+            {nick ? `${nick}님의 ${testInfo.title} 결과가 도착했어요` : `친구의 ${testInfo.title} 결과가 도착했어요`}
+          </div>
+
+          <div className="bg-white rounded-[2rem] border border-neutral-200/80 shadow-md p-6 sm:p-8 text-center">
+            <div className="text-6xl mb-4">{result.emoji || '✨'}</div>
+            <p className="text-xs font-extrabold uppercase tracking-wider mb-1" style={{ color: theme.accent }}>
+              {testInfo.title}
+            </p>
+            <h1 className="text-3xl sm:text-4xl font-black text-neutral-900 tracking-tight mb-2">
+              {result.title}
+            </h1>
+            {result.subtitle && (
+              <p
+                className="inline-block text-sm sm:text-base font-bold px-4 py-2 rounded-2xl mb-4 break-keep"
+                style={{ backgroundColor: theme.pastelBg, color: '#1F2937' }}
+              >
+                “{result.subtitle}”
+              </p>
+            )}
+            <p className="text-sm text-neutral-600 leading-relaxed mb-5 break-keep">
+              {(result.description || '').slice(0, 140)}
+              {(result.description || '').length > 140 ? '…' : ''}
+            </p>
+
+            {(result.characteristics || []).length > 0 && (
+              <div className="flex flex-wrap justify-center gap-2">
+                {result.characteristics.slice(0, 3).map((trait: string) => (
+                  <span
+                    key={trait}
+                    className="text-xs font-bold px-3 py-1.5 rounded-full"
+                    style={{ backgroundColor: theme.badgeBg, color: theme.badgeText }}
+                  >
+                    #{trait}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="bg-gradient-to-br from-rose-50 via-pink-50 to-indigo-50 rounded-[2rem] border-2 border-pink-200/80 p-6 text-center shadow-sm">
+            <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-rose-600 mb-2">
+              <Sparkles size={14} className="text-rose-500" />
+              친구 결과 비교 도전
+            </div>
+            <h2 className="text-xl font-extrabold text-neutral-900 mb-3">
+              {whoLabel}님과 나는 같을까 다를까?
+            </h2>
+            <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed mb-5 break-keep">
+              1분 만에 <strong>{testInfo.title}</strong>를 마치고 내 {theme.challengeVerb} 결과를 바로 확인해보세요.
+            </p>
+            <Link href={ctaHref} className="block">
+              <Button className="w-full h-14 rounded-2xl bg-neutral-900 hover:bg-neutral-800 text-white text-base font-extrabold shadow-lg flex items-center justify-center gap-2">
+                <Sparkles size={18} className="text-pink-300" />
+                나도 {testInfo.title} 해보기
+                <ArrowRight size={18} />
+              </Button>
+            </Link>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  // Branch 3: 기존 MBTI 개인 결과 공유 (100% 유지)
   const upper = (c || '').toUpperCase();
   if (!isValidMbtiCode(upper)) {
     redirect('/test');
@@ -79,7 +375,6 @@ export default async function SharedResultPage({ searchParams }: SharedResultPag
 
   const code = upper as MBTICode;
   const typeData = mbtiTypes[code];
-  const nick = sanitizeNickname(n);
   const breakdown = parseBreakdownFromParams(code, p);
   const borderlineCount = countBorderlineAxes(breakdown);
   const theme = getMbtiGroupTheme(code);
@@ -93,6 +388,7 @@ export default async function SharedResultPage({ searchParams }: SharedResultPag
   return (
     <section className="min-h-screen bg-neutral-50 pt-24 pb-16 px-4">
       <SharedLandingTracker
+        testId="mbti"
         code={code}
         hasNickname={Boolean(nick)}
         borderlineCount={borderlineCount}

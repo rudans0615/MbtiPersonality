@@ -10,7 +10,12 @@ import { ShareButtons } from "@/components/ShareButtons";
 import { ResultImageCard } from "@/components/ResultImageCard";
 import RelatedTests from "@/components/RelatedTests";
 import { IS_ADSENSE_REVIEW_MODE } from "@/lib/siteConfig";
-import { buildResultOgUrl } from "@/lib/kakaoShare";
+import {
+  TETO_EGEN_VIRAL_META,
+  buildPersonalTestShareUrl,
+  buildResultStoryOgUrl,
+  sanitizeNickname,
+} from "@/lib/customTests/viralShareMeta";
 import { RotateCcw, Users, Heart, Sparkles } from "lucide-react";
 
 export default function TetoEgenResultsClient({ availableTests = [] }: { availableTests?: any[] }) {
@@ -18,6 +23,7 @@ export default function TetoEgenResultsClient({ availableTests = [] }: { availab
   const [testResult, setTestResult] = useState<any>(null);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
+  const [nickname, setNickname] = useState("");
 
   useEffect(() => {
     try {
@@ -70,6 +76,40 @@ export default function TetoEgenResultsClient({ availableTests = [] }: { availab
   }
 
   const typeData = tetoEgenTypes[testResult.type];
+  const viralMeta = TETO_EGEN_VIRAL_META[testResult.type] || TETO_EGEN_VIRAL_META.EGEN_F;
+  const cleanNick = sanitizeNickname(nickname);
+  const tetoPct = Math.round(testResult.balance.teto);
+  const egenPct = Math.round(testResult.balance.egen);
+  const personalUrl = buildPersonalTestShareUrl({
+    testId: "teto-egen",
+    code: testResult.type,
+    tetoPct,
+    nickname: cleanNick,
+  });
+  const shareOgUrl = buildResultStoryOgUrl({
+    testId: "teto-egen",
+    testTitle: "테토 vs 에겐 성향 진단",
+    resultTitle: typeData.title,
+    subtitle: viralMeta.oneLiner,
+    nickname: cleanNick,
+    tetoPct,
+    traits: typeData.characteristics.slice(0, 3),
+    accent: viralMeta.accent,
+    bg: viralMeta.pastelBg,
+    layoutType: "share",
+  });
+  const storyOgUrl = buildResultStoryOgUrl({
+    testId: "teto-egen",
+    testTitle: "테토 vs 에겐 성향 진단",
+    resultTitle: typeData.title,
+    subtitle: viralMeta.oneLiner,
+    nickname: cleanNick,
+    tetoPct,
+    traits: typeData.characteristics.slice(0, 3),
+    accent: viralMeta.accent,
+    bg: viralMeta.pastelBg,
+    layoutType: "story",
+  });
   const bestPartnerType = typeData.compatibility.best;
   const bestPartner =
     tetoEgenTypes[Object.keys(tetoEgenTypes).find((key) => tetoEgenTypes[key].title === bestPartnerType) || ""];
@@ -101,12 +141,26 @@ export default function TetoEgenResultsClient({ availableTests = [] }: { availab
               <p className="text-lg text-neutral-700 leading-relaxed">{typeData.description}</p>
             </div>
 
+            <div className="max-w-xs mx-auto mb-5">
+              <input
+                type="text"
+                value={nickname}
+                onChange={(e) => setNickname(e.target.value)}
+                maxLength={10}
+                placeholder="내 이름 넣기 (선택 · 공유 카드 표시)"
+                aria-label="공유 카드에 표시할 닉네임"
+                className="w-full text-center text-sm font-medium rounded-full border border-neutral-200 bg-neutral-50 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-pink-300"
+              />
+            </div>
+
             <ResultImageCard
               testTitle="테토 vs 에겐 성향 진단"
               resultTitle={typeData.title}
               resultEmoji={typeData.emoji}
-              resultSubtitle={`테토 ${testResult.balance.teto}% vs 에겐 ${testResult.balance.egen}%`}
+              resultSubtitle={`테토 ${tetoPct}% vs 에겐 ${egenPct}%`}
               characteristics={typeData.characteristics}
+              storyImageUrl={storyOgUrl}
+              storyFileName={`테토에겐-${typeData.title}-스토리.png`}
             />
 
             {/* Teto-Egen Balance */}
@@ -205,14 +259,23 @@ export default function TetoEgenResultsClient({ availableTests = [] }: { availab
             )}
 
             <ShareButtons
-              title="테토 vs 에겐 진단 결과"
-              shareText={`나의 호르몬 성향은 '${typeData.title}'입니다!`}
-              url="https://mbtifinder.com/teto-egen"
+              title={
+                cleanNick
+                  ? `${cleanNick}님의 테토·에겐 결과: ${typeData.title}`
+                  : `나의 테토·에겐 결과: ${typeData.title}`
+              }
+              shareText={
+                cleanNick
+                  ? `${cleanNick}님은 '${typeData.title}' (테토 ${tetoPct}% / 에겐 ${egenPct}%)! 너랑 케미 몇 %일지 확인해봐 👉`
+                  : `내 결과는 '${typeData.title}' (테토 ${tetoPct}% / 에겐 ${egenPct}%)! 찰떡 궁합은 ${bestPartnerType}인데 너는 뭐야? 👉`
+              }
+              url={personalUrl}
+              campaign="teto-egen"
               kakao={{
-                imageUrl: buildResultOgUrl("테토 vs 에겐 호르몬 진단", typeData.title, typeData.subtitle),
-                description: `나의 호르몬 성향은 '${typeData.title}'! 너는 테토야 에겐이야?`,
+                imageUrl: shareOgUrl,
+                description: `${viralMeta.oneLiner} · 테토 ${tetoPct}% vs 에겐 ${egenPct}%`,
                 ctaUrl: "https://mbtifinder.com/teto-egen",
-                ctaTitle: "나도 진단하기",
+                ctaTitle: "나도 진단하고 케미 보기",
               }}
             />
 
