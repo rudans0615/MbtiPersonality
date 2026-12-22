@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { createClient } from '@supabase/supabase-js';
 import { generateText } from './llmClient.js';
+import { getBudgetState } from './costGuard.js';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_KEY_PATH = path.join(scriptDir, 'ga4-service-account.json');
@@ -683,4 +684,134 @@ export function scheduleWeeklyGA4Report(bot, openai) {
       sendGA4Report(bot, openai, adminChatId, 7);
     }
   }, 30 * 1000);
+}
+
+/**
+ * CEO /kpi 대시보드: 월 100만 원 수익 방정식 대비 실시간 트래픽·공유율·실행률·AI 예산 통합 브리핑
+ */
+export async function sendRevenueKpiDashboard(bot, openai, chatId) {
+  try {
+    await bot.sendMessage(chatId, '📈 월 100만 원 목표 대비 KPI 대시보드를 집계 중입니다...');
+
+    const [ga4, utmPerf, sharePerf] = await Promise.all([
+      fetchGA4Summary(28).catch(() => null),
+      fetchUtmPerformance(30).catch(() => []),
+      fetchShareReferralPerformance(30).catch(() => []),
+    ]);
+
+    let totalCampaigns = 0;
+    let totalVariants = 0;
+    let postedVariants = 0;
+    let measuredVariants = 0;
+    try {
+      const promoPath = path.join(scriptDir, '.promo-ledger.json');
+      if (fs.existsSync(promoPath)) {
+        const ledger = JSON.parse(fs.readFileSync(promoPath, 'utf8'));
+        const campaigns = Object.values(ledger?.campaigns || {});
+        totalCampaigns = campaigns.length;
+        for (const c of campaigns) {
+          for (const v of c.variants || []) {
+            totalVariants++;
+            if (v.postedAt) postedVariants++;
+            if (v.metrics) measuredVariants++;
+          }
+        }
+      }
+    } catch {
+      // ignore ledger read errors
+    }
+
+    let blogCount = 0;
+    try {
+      const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
+      const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+      if (url && key) {
+        const supabase = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+        const { count } = await supabase.from('blog_posts').select('id', { count: 'exact', head: true });
+        blogCount = count ?? 0;
+      }
+    } catch {
+      // ignore
+    }
+
+    const budget = getBudgetState();
+    const views28 = Number(ga4?.current?.views || 0);
+    const users28 = Number(ga4?.current?.users || 0);
+    const projectedMonthlyPv = Math.round((views28 * 30) / 28);
+    const targetMonthlyPv = 222000; // Blended RPM ₩4,500 기준 월 100만 원
+    const progressPct = ((projectedMonthlyPv / targetMonthlyPv) * 100).toFixed(2);
+    const dailyPvNow = Math.round(views28 / 28);
+    const dailyPvGoal = 7400;
+
+    const completed = Number(ga4?.events?.test_completed || 0);
+    const started = Number(ga4?.events?.test_started || 0);
+    const shares = Number(ga4?.events?.share_clicked || 0);
+    const completionRate = started > 0 ? `${Math.round((completed / started) * 100)}%` : '-';
+    const shareRate = completed > 0 ? `${Math.round((shares / completed) * 100)}%` : '-';
+    const threadsSessions = utmPerf.reduce((s, u) => s + Number(u.sessions || 0), 0);
+    const shareSessions = sharePerf.reduce((s, u) => s + Number(u.sessions || 0), 0);
+
+    const kpiSnapshot = {
+      views28,
+      users28,
+      projectedMonthlyPv,
+      targetMonthlyPv,
+      dailyPvNow,
+      dailyPvGoal,
+      completionRate,
+      shareRate,
+      threadsSessions,
+      shareSessions,
+      totalCampaigns,
+      postedVariants,
+      measuredVariants,
+      blogCount,
+      budgetSpentUsd: Number(budget.spentUsd.toFixed(4)),
+      budgetUsd: budget.budgetUsd,
+    };
+
+    let ceoActions = '';
+    if (openai) {
+      try {
+        const res = await generateText(openai, {
+          role: 'ceoAnalyst',
+          temperature: 0.4,
+          system: `너는 월 매출 100만 원 이상을 목표로 이 프로젝트를 이끄는 총괄 그로스 CEO야.
+주어진 실측 수치를 근거로 **변명 없이 냉정하게** 이번 주 최우선 실행 액션 3가지를 번호 매겨 각 1문장으로 제시하라.
+- postedVariants가 0이면 "발행 실행 병목"을 1순위로 직설 지적하라.
+- 애드센스 승인 전 트래픽 기반(카톡 공유·스레드/커뮤니티 배포·SEO)에 집중하라.`,
+          user: JSON.stringify(kpiSnapshot),
+        });
+        ceoActions = res.text || '';
+      } catch (err) {
+        console.warn('[sendRevenueKpiDashboard] ceoAnalyst failed:', err.message);
+      }
+    }
+
+    const lines = [
+      `👑 [CEO 수익 KPI 대시보드 — 목표 월 ₩1,000,000]`,
+      ``,
+      `🎯 매출 방정식 (목표 RPM ₩4,500 기준):`,
+      `• 필요 월 PV: ${targetMonthlyPv.toLocaleString()} PV (일 ${dailyPvGoal.toLocaleString()} PV)`,
+      `• 현재 추세: 월 ${projectedMonthlyPv.toLocaleString()} PV (일 ${dailyPvNow.toLocaleString()} PV · 달성률 ${progressPct}%)`,
+      `• 최근 28일: 사용자 ${users28.toLocaleString()}명 / ${views28.toLocaleString()} PV`,
+      ``,
+      `🔁 성장 루프 핵심 지표:`,
+      `• 테스트 완료율: ${completionRate} (시작 ${started} → 완료 ${completed})`,
+      `• 결과 공유율: ${shareRate} (공유 클릭 ${shares})`,
+      `• 외부 유입(30일): 스레드 UTM ${threadsSessions}세션 | 카톡·공유 UTM ${shareSessions}세션`,
+      `• 발행 칼럼 수: ${blogCount}편`,
+      ``,
+      `⚡ 팀 실행률 (병목 체크):`,
+      `• 생성 캠페인: ${totalCampaigns}건 (후보 ${totalVariants}개)`,
+      `• 실제 게시 완료: ${postedVariants}건 | 24h 성과 입력: ${measuredVariants}건`,
+      `• 이번 달 AI 비용: $${budget.spentUsd.toFixed(4)} / $${budget.budgetUsd.toFixed(2)} (${budget.pct}%)`,
+      ...(ceoActions ? ['', '🧭 이번 주 CEO 최우선 액션 3가지:', ceoActions] : []),
+    ];
+
+    await bot.sendMessage(chatId, lines.join('\n'));
+  } catch (err) {
+    console.error('sendRevenueKpiDashboard error:', err);
+    await bot.sendMessage(chatId, `❌ KPI 대시보드 조회 실패: ${err.message}`);
+  }
 }

@@ -13,6 +13,7 @@ import {
 } from './bridgeBlogWorkflow.js';
 import {
   sendGA4Report,
+  sendRevenueKpiDashboard,
   scheduleWeeklyGA4Report,
   handleGA4Callback,
   sendThreadsPromoForPath,
@@ -90,6 +91,7 @@ bot.setMyCommands([
   { command: 'cost', description: '이번 달 AI 토큰·비용 현황 및 Gemini 키 상태 확인' },
   { command: 'budget', description: 'AI 월 예산 한도 조회 또는 변경 (예: /budget 10)' },
   { command: 'status', description: '사이트 업타임·DB·서버·봇·예산 통합 상태 점검' },
+  { command: 'kpi', description: '월 100만 원 목표 대비 트래픽·전환·실행률 CEO 대시보드' },
 ]);
 
 if (process.env.BOT_NOTIFY_STARTUP === 'true' && ADMIN_CHAT_ID) {
@@ -445,6 +447,12 @@ bot.onText(/\/(status|health)\b/, async (msg) => {
   } catch (err) {
     await bot.sendMessage(chatId, `❌ 상태 점검 실패: ${err.message}`);
   }
+});
+
+// /kpi 명령어 핸들러 (월 100만 원 목표 대비 CEO 수익 대시보드)
+bot.onText(/\/kpi\b/, async (msg) => {
+  if (!isAuthorized(msg.chat.id)) return;
+  await sendRevenueKpiDashboard(bot, openai, msg.chat.id);
 });
 
 scheduleTwiceWeeklyBridgeBlog(bot, openai);

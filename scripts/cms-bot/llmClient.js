@@ -92,6 +92,39 @@ const ROLE_MODELS = {
     skipGemini: true,
     openaiChain: parseChain(process.env.OPENAI_TREND_SUGGEST_MODELS, 'gpt-4.1-mini,gpt-4o-mini'),
   },
+
+  // Independent Expert Review Board & CEO KPI roles (v4)
+  psychFactReviewer: {
+    skipGemini: true,
+    openaiChain: parseChain(process.env.OPENAI_PSYCH_REVIEWER_MODELS, 'gpt-4.1,gpt-4.1-mini'),
+    economyChain: ['gpt-4.1-mini'],
+  },
+  seoMonetizationReviewer: {
+    gemini: process.env.GEMINI_SEO_REVIEWER_MODEL || 'gemini-2.5-flash',
+    openaiChain: parseChain(process.env.OPENAI_SEO_REVIEWER_MODELS, 'gpt-4.1-mini'),
+  },
+  editorialVoiceReviewer: {
+    gemini: process.env.GEMINI_VOICE_REVIEWER_MODEL || 'gemini-2.5-flash',
+    openaiChain: parseChain(process.env.OPENAI_VOICE_REVIEWER_MODELS, 'gpt-4.1-mini'),
+  },
+  viralHookReviewer: {
+    skipGemini: true,
+    openaiChain: parseChain(process.env.OPENAI_VIRAL_HOOK_REVIEWER_MODELS, 'gpt-4.1,gpt-4.1-mini'),
+    economyChain: ['gpt-4.1-mini'],
+  },
+  koreanNativeReviewer: {
+    gemini: process.env.GEMINI_NATIVE_REVIEWER_MODEL || 'gemini-2.5-flash',
+    openaiChain: parseChain(process.env.OPENAI_NATIVE_REVIEWER_MODELS, 'gpt-4.1-mini'),
+  },
+  testMonetizationReviewer: {
+    gemini: process.env.GEMINI_TEST_REVIEWER_MODEL || 'gemini-2.5-flash',
+    openaiChain: parseChain(process.env.OPENAI_TEST_REVIEWER_MODELS, 'gpt-4.1-mini'),
+  },
+  ceoAnalyst: {
+    skipGemini: true,
+    openaiChain: parseChain(process.env.OPENAI_CEO_ANALYST_MODELS, 'gpt-4.1,gpt-4.1-mini'),
+    economyChain: ['gpt-4.1-mini'],
+  },
 };
 
 const GEMINI_402_COOLDOWN_MS = 6 * 60 * 60 * 1000;

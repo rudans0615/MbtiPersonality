@@ -3,6 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { generateJson } from './llmClient.js';
+import { reviewViralByExperts } from './expertReviewBoard.js';
 import {
   fetchGA4Summary,
   fetchPromoPageContext,
@@ -35,13 +36,13 @@ const IGNORED_PATHS = new Set([
 ]);
 
 const WRITER_PERSONAS = [
-  { id: 'W1', name: '썰/고백 계정 운영자 (1인칭, 실화 톤)' },
-  { id: 'W2', name: '커뮤니티 밸런스게임·논쟁 장인' },
-  { id: 'W3', name: '날카로운 관찰·불편한 진실 칼럼러' },
+  { id: 'W1', name: '현실 팩폭·논쟁 유발자 (첫 줄에 의견 갈리는 직설 한 방)' },
+  { id: 'W2', name: '공감 소환·친구 태그 유발자 ("이거 완전 내 친구/애인" 특정 상황 저격)' },
+  { id: 'W3', name: '반전 심리·호기심 갭 메이커 (통념 뒤집기 + 결론은 링크로 유인)' },
 ];
 
 const BANNED_REGEX =
-  /한 적 있지\?|알아보자|필수야|궁금하지\?|'이것'|이것 때문|지금 바로|꿀팁|여러분|소개합니다|공감하면|손 들어|함께 살펴|뭐 봄\?|나만 갈림|소름임|레전드|[가-힣]충(?=[\s.,!?~)]|$)/;
+  /한 적 있지\?|알아보자|필수야|궁금하지\?|'이것'|이것 때문|지금 바로|꿀팁|여러분|소개합니다|공감하면|손 들어|함께 살펴|뭐 봄\?|나만 갈림|소름임|레전드|[가-힣]충(?=[\s.,!?~)]|$)|생각보다 자주 봐서\.?(?=\s|$)|보이기 시작함\.?(?=\s|$)|인 듯\.?(?=\s|$)/;
 
 const CROSS_TEST_LEAK_REGEX = /리트리버|호구력|붉은 여우|9번 문항/;
 
@@ -262,23 +263,21 @@ function makeWriterPrompt({ persona, angle, ctx, learningBlock, avoid, linkedTes
       : '';
 
   return {
-    system: `너는 ${persona.name} 페르소나의 한국 스레드(Threads) 상위 1% 카피라이터야.
-AI 요약 봇 티가 0%인, 진짜 한국 2030이 스마트폰으로 툭 올린 것 같은 포스트 3개를 JSON으로 작성해.
+    system: `너는 ${persona.name} 페르소나의 한국 스레드(Threads) 상위 1% 그로스 카피라이터야.
+AI 봇 티가 0%이고, 스크롤하던 엄지를 0.8초 만에 멈추게 만드는 포스트 3개를 JSON으로 작성해.
 
-[문체 — 가장 중요]
-1. 실제 한국 20~30대가 스레드에 쓰는 자연스러운 구어체(반말·'~임'체 섞어도 됨)로 쓰되, 소리 내어 읽었을 때 어색하거나 문법·호응이 틀린 문장은 절대 쓰지 마라.
-2. 밈·줄임말·인터넷 말투를 억지로 끼워 넣지 마라. '~임.' 연발, '소름', '레전드', '미쳤음', '~충' 같은 표현은 AI 티와 비하의 대표 신호다.
-3. 포스트 하나 = 관찰 또는 장면 하나. 설명을 늘어놓지 말고 구체적인 장면 1개로 공감시켜라.
-[구조]
-4. post는 2~5줄, 30~280자. 첫 줄은 그것만 읽어도 뜻이 통하는 완결된 문장.
-5. 결론·해결책은 본문에서 다 풀지 말고 궁금증을 남겨라.
-6. 질문으로 끝내는 건 자연스러울 때만. 3개 초안 중 숫자 선택지(1) 2))를 쓰는 건 최대 1개. "뭐 봄?", "나만 갈림?" 같은 비문 금지.
+[문체 & 바이럴 훅 — 가장 중요]
+1. **첫 줄 32자 이내 직격 훅**: 첫 줄만 읽어도 의견이 갈리거나 "아 맞네/어? 왜?" 하고 멈추는 완결된 문장.
+2. **일기장/감상문 마감 절대 금지**: "~생각보다 자주 봐서.", "~보이기 시작함.", "~인 듯.", "~것 같다."처럼 흐지부지 끝나는 혼잣말 금지! 반드시 여운 대신 **긴장감·자기 확인 욕구·댓글 갈등** 중 하나를 남겨라.
+3. 진짜 한국 2030이 쓰는 자연스러운 구어체만 써라. 비문·억지 밈·'~임.' 연발·'소름'·'레전드'·'~충' 금지.
+4. 포스트 하나 = 장면/통념 반전 하나. **결론·결과표는 본문에서 다 풀지 말고** 첫 댓글 링크를 눌러야 확인되게 Open Loop를 설계하라.
+5. 숫자 선택지(1) 2))는 3개 중 최대 1개만 자연스러울 때 사용. "뭐 봄?", "나만 갈림?" 비문 금지.
 [사실성]
-7. [대상 페이지]에 실제로 있는 내용만 근거로 써라. 페이지에 없는 결과·기능·수치를 지어내지 말고, 다른 테스트의 이름·결과명·문항 번호를 끌어오지 마라.
+6. [대상 페이지]에 실제로 있는 내용만 근거로 써라. 없는 결과·수치 창작 및 타 테스트 내용 혼입 절대 금지.
 [형식]
-8. 본문·댓글 어디에도 URL 금지(코드가 붙인다). 해시태그 금지. 본문 이모지 최대 1개.
-9. 금지 표현: ~한 적 있지?, 알아보자, 필수야, 궁금하지?, '이것', 이것 때문, 지금 바로, 꿀팁, 여러분, 소개합니다, 공감하면, 손 들어, 함께 살펴
-10. firstComment: 광고처럼 보이지 않게, 친구에게 말하듯 링크를 눌러볼 이유 1줄 (URL 없이). replyComment: 필요할 때만 1줄, 아니면 "".${funnelNote}
+7. 본문·댓글 어디에도 URL 금지(코드가 붙인다). 해시태그 금지. 본문 이모지 최대 1개, 30~260자.
+8. 금지 표현: ~한 적 있지?, 알아보자, 필수야, 궁금하지?, '이것', 이것 때문, 지금 바로, 꿀팁, 여러분, 소개합니다, 공감하면, 손 들어, 함께 살펴
+9. firstComment: 광고처럼 보이지 않게, 친구에게 말하듯 눌러볼 이유 1줄 (URL 없이). replyComment: 교차 퍼널일 때만 1줄, 아니면 "".${funnelNote}
 
 [출력 JSON 형식]
 {
@@ -297,18 +296,9 @@ AI 요약 봇 티가 0%인, 진짜 한국 2030이 스마트폰으로 툭 올린 
   };
 }
 
-function calcPanelScore(scores) {
-  const stop = Number(scores?.stop || 0);
-  const comment = Number(scores?.comment || 0);
-  const click = Number(scores?.click || 0);
-  const share = Number(scores?.share || 0);
-  const natural = Number(scores?.natural || 0);
-  const aiSmell = Number(scores?.aiSmell || 0);
-  return comment * 0.25 + click * 0.25 + stop * 0.15 + share * 0.1 + natural * 0.25 - Math.max(0, aiSmell - 3) * 0.5;
-}
-
 function isEligible(item) {
-  return Number(item?.scores?.natural || 0) >= 7 && Number(item?.scores?.aiSmell ?? 10) <= 5;
+  if (typeof item?.eligible === 'boolean') return item.eligible;
+  return Number(item?.scores?.natural || 0) >= 7.5 && Number(item?.scores?.aiSmell ?? 10) <= 4.2;
 }
 
 function selectFinal(ranked) {
@@ -347,75 +337,10 @@ function selectFinal(ranked) {
 }
 
 async function judgeCandidates(openai, ctx, candidates, usage, modelsUsed) {
-  const judgePayload = candidates.map((d, idx) => ({
-    idx,
-    format: d.format,
-    post: d.post,
-    firstComment: d.firstComment,
-    replyComment: d.replyComment,
-  }));
-
-  const judgeRes = await generateJson(openai, {
-    role: 'judge',
-    temperature: 0.2,
-    system: `너는 한국 스레드(Threads) 오디언스 패널 5명을 시뮬레이션하는 냉정한 심사위원장이야.
-[5명의 패널]
-1. 26세 마케터 INFP 여성
-2. 31세 백엔드 개발자 ISTJ 남성
-3. 23세 대학생 ENFP 여성
-4. 29세 간호사 ESFJ 여성
-5. 34세 기혼 직장인 ENTJ 남성
-
-각 후보 글에 대해 5명의 평균 점수(1~10, 소수점 1자리 가능)를 매겨라:
-- stop: 첫 줄만 보고 스크롤 멈출 확률
-- comment: 댓글 달고 싶어지는 강도
-- click: 첫 댓글 링크 누를 궁금증(Open Loop)
-- share: 친구에게 보내거나 리포스트할 확률
-- natural: 한국어 원어민이 실제로 쓴 것처럼 자연스러운가. 비문·어색한 호응·억지 밈·템플릿 같은 '1) 2) 뭐 봄?' 구조면 낮게
-- aiSmell: AI/광고 봇 티 (1=완전 진짜 사람, 10=누가 봐도 AI)
-
-- 자연스럽지 않은 글은 아무리 자극적이어도 낮게 평가하라.
-- 대상 페이지에 없는 주장을 하면 aiSmell을 높게 매겨라.
-- 한 줄 한국어 총평(reason)과 구체적 개선 포인트 1개(fix)를 반드시 작성하라.
-
-[출력 JSON 형식]
-{
-  "results": [
-    {
-      "idx": 0,
-      "scores": { "stop": 8.0, "comment": 7.5, "click": 7.6, "share": 7.0, "natural": 8.0, "aiSmell": 2.0 },
-      "reason": "한 줄 총평",
-      "fix": "한 줄 개선 지시"
-    }
-  ]
-}`,
-    user: `대상 페이지: ${ctx.title} — ${ctx.summary}\n${JSON.stringify(judgePayload)}`,
-  });
-  addUsage(usage, judgeRes.usage);
-  modelsUsed.judge = judgeRes.model;
-
-  const judgeMap = new Map();
-  for (const r of judgeRes.data?.results || []) {
-    judgeMap.set(Number(r.idx), r);
-  }
-
-  return candidates.map((d, idx) => {
-    const jr = judgeMap.get(idx) || {
-      scores: { stop: 5, comment: 5, click: 5, share: 5, natural: 5, aiSmell: 4 },
-      reason: '기본 점수 적용',
-      fix: '더 평범하고 자연스러운 문장으로 다듬어라.',
-    };
-    const panelScore = Number(calcPanelScore(jr.scores).toFixed(1));
-    return {
-      ...d,
-      idx,
-      scores: jr.scores,
-      panelScore,
-      naturalScore: Number(jr.scores?.natural || 0),
-      panelReason: String(jr.reason || '').trim(),
-      panelFix: String(jr.fix || '').trim(),
-    };
-  });
+  const res = await reviewViralByExperts(openai, { ctx, candidates });
+  addUsage(usage, res.usage);
+  modelsUsed.judge = [res.models.hook, res.models.native].filter(Boolean).join(' + ') || 'expert-board';
+  return res.ranked;
 }
 
 /**
@@ -671,25 +596,30 @@ export async function runGrowthTeam(openai, targetPath = null, { persist = true 
     }
   }
 
-  const selected = selectFinal(ranked);
+  const selectedBase = selectFinal(ranked);
+  const selected =
+    selectedBase.length > 0
+      ? selectedBase
+      : ranked.filter((r) => r.scores?.factOk !== false && Number(r.naturalScore || 0) >= 7.0).slice(0, 3);
   if (selected.length === 0) {
-    throw new Error('자연스러움 기준(natural≥7)을 통과한 후보가 없습니다');
+    throw new Error('전문가 검수 기준(훅·자연스러움·팩트)을 통과한 후보가 없습니다');
   }
 
-  // 4. Editor / Closer (polish selected winners + reels script for #1)
+  // 4. Editor / Closer (polish selected winners + 4-channel viral distribution kit)
   const editorRes = await generateJson(openai, {
     role: 'editor',
     temperature: 0.55,
-    system: `너는 최종 데스크를 보는 상위 1% 스레드 수석 에디터(Editor/Closer)야.
-선정된 후보를 각각의 panelFix를 반영해 더 자연스럽고 깔끔하게 다듬고, 1위 후보 기반의 15초 릴스/쇼츠 대본을 작성해.
+    system: `너는 최종 데스크를 보는 상위 1% 한국 바이럴 총괄 에디터(Editor/Closer)야.
+선정된 후보의 panelFix를 반영해 날카롭고 자연스럽게 다듬고, **4채널 배포 키트(스레드 + 릴스 + 인스타 캐러셀/스토리 투표 + 카톡 1줄 + 커뮤니티 시딩)**를 한 번에 JSON으로 작성해.
 
 [절대 규칙]
-1. 자연스러움 최우선: 어색하거나 과한 표현은 더 평범하고 자연스러운 말로 바꿔라. 더 자극적으로 만들지 마라.
-2. 숫자 선택지 구조를 새로 추가하지 마라.
-3. 원래 format과 말투는 유지하고 AI체로 되돌리지 마라.
-4. URL(#, https://)을 절대 넣지 마라. 본문 이모지 최대 1개, 30~280자, 첫 줄 60자 이하.
-5. 금지 표현: ~한 적 있지?, 알아보자, 필수야, 궁금하지?, '이것', 이것 때문, 지금 바로, 꿀팁, 여러분, 소개합니다, 공감하면, 손 들어, 함께 살펴, 뭐 봄?, 나만 갈림, 소름임, 레전드, ~충
-6. firstComment는 1줄(URL 없음), replyComment는 원래 있던 경우에만 1줄(없으면 "").
+1. **일기장 마감 금지**: 흐지부지한 감상 대신 훅·긴장감·호기심 갭을 살려라.
+2. URL(https://, #해시태그)을 어떤 필드에도 절대 넣지 마라 (코드가 UTM 링크를 자동 부착한다).
+3. 스레드 본문: 이모지 최대 1개, 30~260자, 첫 줄 32~50자 직격 훅.
+4. 금지 표현: ~한 적 있지?, 알아보자, 필수야, 궁금하지?, '이것', 이것 때문, 지금 바로, 꿀팁, 여러분, 소개합니다, 공감하면, 손 들어, 함께 살펴, 뭐 봄?, 나만 갈림, 소름임, 레전드, ~충
+5. firstComment 1줄(URL 없음), replyComment 원래 있던 경우에만 1줄(없으면 "").
+6. kakaoSeed: 단톡방·친구에게 툭 던질 20~55자 자연스러운 카톡 한 줄 (광고톤 금지, URL 없음).
+7. communitySeed: 에타·블라인드·카페에 올려도 광고로 안 보이는 공감 질문형 짧은 글 (제목+본문 2~3줄, URL 없음).
 
 [출력 JSON 형식]
 {
@@ -700,20 +630,39 @@ export async function runGrowthTeam(openai, targetPath = null, { persist = true 
     "hook0_3": "0~3초 시선 고정 1줄",
     "body3_10": "3~10초 현실 팩폭 2줄",
     "cta10_15": "10~15초 자연스러운 행동 유도 1줄"
+  },
+  "carousel": [
+    "1장 표지 훅 (18자 이내)",
+    "2장 현실 공감 장면 1",
+    "3장 현실 공감 장면 2",
+    "4장 반전/비교 핵심",
+    "5장 CTA (프로필/링크 유도)"
+  ],
+  "storyPoll": {
+    "question": "스토리 투표 질문 1줄",
+    "options": ["보기1", "보기2"]
+  },
+  "kakaoSeed": "단톡방에 던질 자연스러운 한 줄 (URL 없이)",
+  "communitySeed": {
+    "title": "커뮤니티 자연스러운 글 제목",
+    "body": "광고 티 0% 본문 2~3줄 (URL 없이)"
   }
 }`,
-    user: JSON.stringify(
-      selected.map((s, pos) => ({
+    user: JSON.stringify({
+      targetTitle: ctx.title,
+      targetSummary: ctx.summary,
+      variants: selected.map((s, pos) => ({
         idx: pos,
         format: s.format,
         post: s.post,
         firstComment: s.firstComment,
         replyComment: s.replyComment,
         panelScore: s.panelScore,
+        hookScore: s.hookScore,
         naturalScore: s.naturalScore,
         panelFix: s.panelFix,
-      }))
-    ),
+      })),
+    }),
   });
   addUsage(usage, editorRes.usage);
   modelsUsed.editor = editorRes.model;
@@ -761,7 +710,10 @@ export async function runGrowthTeam(openai, targetPath = null, { persist = true 
       replyComment: replyComment ? `${replyComment} ${replyTargetUrl}`.trim() : '',
       utmUrl,
       panelScore: orig.panelScore,
+      hookScore: orig.hookScore ?? null,
+      tensionScore: orig.tensionScore ?? null,
       naturalScore: orig.naturalScore,
+      aiSmellScore: orig.aiSmellScore ?? null,
       panelReason: orig.panelReason,
       postedAt: null,
       metrics: null,
@@ -774,6 +726,36 @@ export async function runGrowthTeam(openai, targetPath = null, { persist = true 
     cta10_15: String(editorRes.data?.reels?.cta10_15 || '').trim(),
   };
 
+  const carousel = Array.isArray(editorRes.data?.carousel)
+    ? editorRes.data.carousel.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 5)
+    : [];
+  const storyPoll = editorRes.data?.storyPoll?.question
+    ? {
+        question: String(editorRes.data.storyPoll.question).trim(),
+        options: Array.isArray(editorRes.data.storyPoll.options)
+          ? editorRes.data.storyPoll.options.map((o) => String(o || '').trim()).filter(Boolean).slice(0, 2)
+          : [],
+      }
+    : null;
+  const kakaoBase = String(editorRes.data?.kakaoSeed || '').replace(/https?:\/\/\S+/gi, '').trim();
+  const kakaoUrl = `https://mbtifinder.com${resolvedPath}?${new URLSearchParams({
+    utm_source: 'kakaotalk',
+    utm_medium: 'seed',
+    utm_campaign: campaignId,
+    utm_content: 'kk',
+  }).toString()}`;
+  const kakaoSeed = kakaoBase ? `${kakaoBase}\n${kakaoUrl}` : '';
+
+  const cmTitle = String(editorRes.data?.communitySeed?.title || '').replace(/https?:\/\/\S+/gi, '').trim();
+  const cmBody = String(editorRes.data?.communitySeed?.body || '').replace(/https?:\/\/\S+/gi, '').trim();
+  const cmUrl = `https://mbtifinder.com${resolvedPath}?${new URLSearchParams({
+    utm_source: 'community',
+    utm_medium: 'seed',
+    utm_campaign: campaignId,
+    utm_content: 'cm',
+  }).toString()}`;
+  const communitySeed = cmTitle || cmBody ? { title: cmTitle, body: cmBody, url: cmUrl } : null;
+
   if (persist) {
     ledger.campaigns[campaignId] = {
       id: campaignId,
@@ -782,6 +764,10 @@ export async function runGrowthTeam(openai, targetPath = null, { persist = true 
       createdAt: new Date().toISOString(),
       variants,
       reels,
+      carousel,
+      storyPoll,
+      kakaoSeed,
+      communitySeed,
     };
     saveLedger(ledger);
   }
@@ -798,6 +784,10 @@ export async function runGrowthTeam(openai, targetPath = null, { persist = true 
     modelsUsed,
     variants,
     reels,
+    carousel,
+    storyPoll,
+    kakaoSeed,
+    communitySeed,
     usage,
   };
 }
@@ -811,44 +801,53 @@ export async function sendGrowthPackage(bot, openai, chatId, targetPath = null, 
 
     await bot.sendMessage(
       chatId,
-      `🧠 [Growth Team] ${ctx.title || resolvedPath} 캠페인 기획 중...${label}\n(전략가 → 카피라이터 3인 → 오디언스 패널 5인 → 에디터)`
+      `🧠 [Viral Team v4] ${ctx.title || resolvedPath} 4채널 캠페인 기획 중...${label}\n(전략가 → 카피 3인 → 2인 독립 전문가 검수 → 4채널 에디터)`
     );
 
     const pkg = await runGrowthTeam(openai, resolvedPath, { persist: true });
 
     const header = [
-      `🚀 [Growth Team 캠페인 패키지] ${pkg.title}`,
+      `🚀 [Viral Team v4 캠페인 패키지] ${pkg.title}`,
       `🆔 ${pkg.campaignId} | 대상: ${pkg.path} | 후보 ${pkg.rawCandidateCount}→통과 ${pkg.survivorCount}→선정 ${pkg.variants.length}`,
-      `🤖 모델: 전략 ${pkg.modelsUsed.strategist} · 카피 ${pkg.modelsUsed.copy} · 패널 ${pkg.modelsUsed.judge}`,
+      `🤖 모델: 전략 ${pkg.modelsUsed.strategist} · 카피 ${pkg.modelsUsed.copy} · 검수 ${pkg.modelsUsed.judge}`,
     ].join('\n');
 
     const variantBlocks = pkg.variants.map((v) => {
+      const scoreMeta =
+        v.hookScore != null
+          ? `총점 ${v.panelScore} · 훅 ${v.hookScore} · 자연 ${v.naturalScore ?? '-'} · AI티 ${v.aiSmellScore ?? '-'}`
+          : `패널 ${v.panelScore}점 · 자연스러움 ${v.naturalScore ?? '-'}`;
       const lines = [
         `━━━━━━━━━━━━━━━`,
-        `🔥 [${v.vid.toUpperCase()}안 · ${v.format} · 패널 ${v.panelScore}점 · 자연스러움 ${v.naturalScore ?? '-'}]`,
+        `🔥 [${v.vid.toUpperCase()}안 · ${v.format} · ${scoreMeta}]`,
         v.post,
         ``,
         `↳ 첫 댓글: ${v.firstComment}`,
       ];
       if (v.replyComment) lines.push(`↳ 대댓글: ${v.replyComment}`);
-      if (v.panelReason) lines.push(`💬 패널: ${v.panelReason}`);
+      if (v.panelReason) lines.push(`💬 검수: ${v.panelReason}`);
       return lines.join('\n');
     });
 
     const footer = [
       `━━━━━━━━━━━━━━━`,
-      `🎬 [릴스/쇼츠 15초 대본 — 1위안 기반]`,
+      `🎬 [릴스/쇼츠 15초]`,
       `• 0~3초: ${pkg.reels.hook0_3}`,
       `• 3~10초: ${pkg.reels.body3_10}`,
       `• 10~15초: ${pkg.reels.cta10_15}`,
       ``,
       `🖼️ OG 카드: ${pkg.ogImageUrl}`,
-      `💡 하루 1개씩 올린 뒤 아래 버튼 클릭 → 24시간 뒤 /perf ${pkg.campaignId} ${pkg.variants[0]?.vid || 'a'} 조회수 좋아요 댓글 리포스트`,
+      `💡 [📋 A/B/C 복붙] 누르면 순수 텍스트만 전송됩니다. 게시 후 [✅ 올림] → 24시간 뒤 /perf ${pkg.campaignId} ${pkg.variants[0]?.vid || 'a'} 조회 좋아요 댓글 리포스트`,
     ].join('\n');
 
     const keyboard = {
       reply_markup: {
         inline_keyboard: [
+          pkg.variants.map((v) => ({
+            text: `📋 ${v.vid.toUpperCase()} 복붙`,
+            callback_data: `gp_copy_${pkg.campaignId}_${v.vid}`,
+          })),
+          [{ text: '📦 인스타·카톡·커뮤니티 키트', callback_data: `gp_kit_${pkg.campaignId}` }],
           pkg.variants.map((v) => ({
             text: `✅ ${v.vid.toUpperCase()} 올림`,
             callback_data: `gp_post_${pkg.campaignId}_${v.vid}`,
@@ -892,6 +891,63 @@ export async function handleGrowthCallback(bot, query, openai = null) {
 
   const chatId = query.message?.chat?.id;
   await bot.answerCallbackQuery(query.id).catch(() => {});
+
+  const copyMatch = data.match(/^gp_copy_([a-z0-9]+)_([abc])$/i);
+  if (copyMatch) {
+    const [, campaignId, vid] = copyMatch;
+    const ledger = loadLedger();
+    const campaign = ledger.campaigns[campaignId];
+    const variant = campaign?.variants?.find((v) => v.vid === vid);
+    if (!campaign || !variant) {
+      await bot.sendMessage(chatId, `⚠️ 캠페인(${campaignId}/${vid})을 찾을 수 없습니다.`);
+      return true;
+    }
+    await bot.sendMessage(chatId, variant.post);
+    await bot.sendMessage(chatId, variant.firstComment);
+    if (variant.replyComment) {
+      await bot.sendMessage(chatId, variant.replyComment);
+    }
+    return true;
+  }
+
+  const kitMatch = data.match(/^gp_kit_([a-z0-9]+)$/i);
+  if (kitMatch) {
+    const [, campaignId] = kitMatch;
+    const ledger = loadLedger();
+    const campaign = ledger.campaigns[campaignId];
+    if (!campaign) {
+      await bot.sendMessage(chatId, `⚠️ 캠페인(${campaignId})을 찾을 수 없습니다.`);
+      return true;
+    }
+    const slides = (campaign.carousel || []).map((s, i) => `  ${i + 1}장. ${s}`).join('\n');
+    const poll = campaign.storyPoll?.question
+      ? `${campaign.storyPoll.question}\n  • ${(campaign.storyPoll.options || []).join(' / ')}`
+      : '(없음)';
+    const parts = [
+      `📦 [4채널 멀티 배포 키트 — ${campaign.title}]`,
+      ``,
+      `📸 [인스타그램 캐러셀 5장]`,
+      slides || '  (구버전 캠페인 — /promo 로 새로 생성하세요)',
+      ``,
+      `📊 [인스타 스토리 투표]`,
+      poll,
+      ``,
+      `🎬 [릴스/쇼츠 15초]`,
+      `• 0~3초: ${campaign.reels?.hook0_3 || '-'}`,
+      `• 3~10초: ${campaign.reels?.body3_10 || '-'}`,
+      `• 10~15초: ${campaign.reels?.cta10_15 || '-'}`,
+      ``,
+      `💬 [단톡방·카카오톡 시딩 1줄 (UTM 포함)]`,
+      campaign.kakaoSeed || '(없음)',
+      ``,
+      `🗣️ [커뮤니티 시딩 (에타·블라인드·카페, UTM 포함)]`,
+      campaign.communitySeed
+        ? `제목: ${campaign.communitySeed.title}\n${campaign.communitySeed.body}\n${campaign.communitySeed.url}`
+        : '(없음)',
+    ];
+    await bot.sendMessage(chatId, parts.join('\n'));
+    return true;
+  }
 
   const postMatch = data.match(/^gp_post_([a-z0-9]+)_([abc])$/i);
   if (postMatch) {

@@ -74,83 +74,6 @@ function extractH2Headings(html) {
     .filter(Boolean);
 }
 
-/**
- * 1단계 Writer Agent: 브런치·매거진 에디터 수준의 고품질 브릿지 칼럼 작성
- */
-async function runWriterAgent(openai, topicItem, existingPosts, expandFeedback = '') {
-  const existingTitlesList = existingPosts
-    .slice(0, 40)
-    .map((p) => `- [${p.id}] ${p.title}`)
-    .join('\n');
-
-  const bridgeLinksText = (topicItem.bridgeLinks || [])
-    .map((l) => `- <a href="${l.href}" class="text-pink-600 font-bold hover:underline">${l.label}</a>`)
-    .join('\n');
-
-  const system = `너는 한국 2030 독자들에게 저장·공유 폭발을 일으키는 심리·MBTI 매거진의 수석 칼럼니스트야.
-AI가 쓴 티가 1%도 나지 않는, 실제 잡지·브런치 인기 에디터가 쓴 것처럼 생생하고 통찰력 있는 HTML 칼럼을 작성해.
-
-[글쓰기 퀄리티 절대 규칙]
-1. 문체: 딱딱한 "~한다" 보고서체나 번역투 절대 금지. 따뜻하고 지적인 매거진 칼럼 톤("~해요 / ~합니다")을 일관되게 사용하라.
-2. 오프닝: "안녕하세요", "이 글에서는", "오늘은" 금지! 독자가 읽자마자 "내 얘기잖아!" 하고 멈추는 구체적인 현실 장면(예: 밤 11시 카톡 숫자 1이 3시간째 안 사라지는 순간)으로 첫 문단을 열어라.
-3. 심리적 깊이: "내향적이라서 그래요" 같은 얕은 설명 금지. MBTI 인지기능(예: 주기능 Si·부기능 Te·열등기능 Ne 등)이나 심리 메커니즘(애착, 인지부하, 매몰비용 등)을 쉽게 풀어 "아, 그래서 그랬구나!"라는 무릎 탁 치는 통찰을 줘라.
-4. 생생한 한국 현실 대화: "한 여성은~", "고마워. 네 말 듣고 힘이 나네." 같은 도덕 교과서·로봇 대사 절대 금지! 실제 한국 2030이 카톡/직장에서 쓰는 리얼한 말투로 "❌ 갈등을 키우는 말 vs ⭕ 바로 먹히는 말"을 대비해 보여줘라.
-5. AI 클리셰 금지: "~하는 것이 중요합니다", "~하는 데 큰 도움이 됩니다", "결론적으로", "마지막으로" 같은 뻔한 AI 마감 문구 반복 금지.
-6. HTML 구조 및 분량 필수 (순수 텍스트 **최소 2,200~2,900자**, 절대 1,800자 미만 금지!):
-   - <h2> 소제목 4개 (호기심을 끄는 구체적 소제목, **각 <h2> 섹션마다 450~650자 이상**으로 구체적 사례와 심리 해설을 충분히 전개할 것!)
-   - 필요 시 <h3> 소제목, <p> 문단 (한 문단은 3~4문장 이내로 호흡 짧게, 섹션당 2~3문단 이상!)
-   - 한눈에 비교되는 <table><thead>...<tbody>...</table> 1개 이상
-   - 바로 써먹을 수 있는 <ul> 또는 <ol> 실천 리스트 1개 이상
-   - 핵심 인사이트 1줄을 담은 <blockquote> 1개
-   - 본문에 <h1>, <script>, <iframe> 절대 금지!
-7. 내부 브릿지 링크: 아래 [필수 브릿지 링크] 중 최소 2개를 글 흐름 속에 자연스럽게 녹여라. 목록에 없는 /blog/999 같은 가짜 URL 생성 절대 금지.
-8. 정확성 & 정책: MBTI 검사는 반드시 "64문항 MBTI 검사"로 표기("60문항" 금지). 의학적·임상적 단정("확진", "치료", "처방", "우울증 진단") 금지.
-
-[필수 브릿지 링크 — 이 경로들만 사용]
-${bridgeLinksText || '- <a href="/test" class="text-pink-600 font-bold hover:underline">무료 64문항 MBTI 검사</a>\n- <a href="/compatibility" class="text-pink-600 font-bold hover:underline">MBTI 16×16 궁합표</a>'}
-
-[기존 발행 글 목록 (중복 금지)]
-${existingTitlesList}
-
-[JSON 출력 형식]
-{
-  "title": "클릭을 부르는 구체적이고 세련된 제목 (45자 이내)",
-  "excerpt": "검색결과에서 바로 눌러보고 싶은 핵심 요약 (95~130자, ~해요/~합니다체)",
-  "category": "${topicItem.category || '심층분석'}",
-  "tags": ["키워드1", "키워드2", "키워드3", "키워드4"],
-  "content": "<p>...</p><h2>...</h2><p>...</p><table><thead>...</thead><tbody>...</tbody></table><ul><li>...</li></ul><blockquote>...</blockquote>"
-}`;
-
-  const user = `다음 주제로 독자가 저장하고 친구에게 공유하고 싶어지는 고품질 브릿지 칼럼을 HTML 형식으로 작성해줘.\n주제: ${topicItem.keyword}${
-    expandFeedback ? `\n\n[이전 초안 검증 미달 — 반드시 해결할 것]\n${expandFeedback}` : ''
-  }`;
-
-  return generateJson(openai, { system, user, role: 'writer', temperature: 0.78 });
-}
-
-/**
- * 2단계 Critic Editor Agent: HTML 구조 100% 보존하면서 AI체·로봇 대화·표현력 정밀 교정
- */
-async function runCriticAgent(openai, draftData, topicItem) {
-  const allowedLinks = (topicItem.bridgeLinks || []).map((l) => `${l.href} (${l.label})`).join(', ');
-  const system = `너는 한국어 심리 매거진의 수석 교정 에디터(Critic Agent)야.
-제출된 JSON의 HTML 구조를 **절대 훼손하지 않으면서** 문장의 생동감과 설득력만 한 단계 끌어올려 동일한 JSON 스키마로 반환해.
-
-[절대 준수 규칙]
-1. **HTML 태그 100% 보존 (최우선!):** content 안의 <h2>, <h3>, <p>, <table>, <thead>, <tbody>, <tr>, <th>, <td>, <ul>, <ol>, <li>, <blockquote>, <strong>, <a href="..."> 태그를 절대 삭제하거나 평문(\n\n)으로 풀지 마라! 오히려 HTML 구조가 빠진 부분이 있으면 채워 넣어라.
-2. **AI체·로봇 대화 박멸:** "한 여성은~", "~하는 것이 중요합니다", "~에 큰 도움이 됩니다", 어색한 교과서 대화를 실제 한국 2030의 자연스러운 말투와 매거진 문체("~해요/~합니다")로 교정하라.
-3. **분량 유지:** 순수 텍스트 2,100자 이상 유지 (절대 요약하거나 줄이지 말 것).
-4. **링크 & 정책 검증:** <h1>/<script>/<iframe> 금지, 내부 링크는 허용 경로(${allowedLinks || '/test, /compatibility, /type'})만 유지, "60문항"은 "64문항"으로 수정, 의학적 단정·외계어 제거.
-5. JSON 키("title", "excerpt", "category", "tags", "content") 그대로 유지.`;
-
-  return generateJson(openai, {
-    system,
-    user: JSON.stringify(draftData),
-    role: 'critic',
-    temperature: 0.3,
-  });
-}
-
 function inferRefreshBridgeLinks(post, activeTests = []) {
   const text = `${post?.title || ''} ${(post?.tags || []).join(' ')} ${String(post?.content || '').slice(0, 800)}`;
   const links = [];
@@ -250,7 +173,7 @@ export async function generateBridgeBlogDraft(bot, openai, chatId, manualTopic =
 
     await bot.sendMessage(
       chatId,
-      `✍️ [Content × Viral Team v3 작성 중] (전략가 → 칼럼니스트 → 데스크 에디터 → 5인 QA 패널 · 승인 전 비공개)\n\n` +
+      `✍️ [Content × Viral Team v4 작성 중] (전략가 → 수석 칼럼니스트 → 3인 독립 전문가 검수위원회 → 데스크 교정 · 승인 전 비공개)\n\n` +
         `🎯 선정 주제: ${topicItem.keyword}${
           ga4MatchedPage ? `\n📈 선정 근거: 최근 14일 GA4 인기 페이지(${ga4MatchedPage}) 기반 우선 선정` : ''
         }\n🔗 연결 대상: ${(topicItem.bridgeLinks || []).map((l) => l.href).join(', ')}`
@@ -262,7 +185,7 @@ export async function generateBridgeBlogDraft(bot, openai, chatId, manualTopic =
       existingPosts,
       validPaths,
     });
-    const { aiData, check, panel, modelsUsed, strategy } = teamResult;
+    const { aiData, check, panel, board, modelsUsed, strategy } = teamResult;
 
     const draftId = crypto.randomBytes(4).toString('hex');
     pendingDrafts[draftId] = {
@@ -282,20 +205,25 @@ export async function generateBridgeBlogDraft(bot, openai, chatId, manualTopic =
       .map((h, i) => `  ${i + 1}. ${h}`)
       .join('\n');
 
-    const panelLine = `깊이 ${panel.depth} · 자연스러움 ${panel.natural} · 공유성 ${panel.shareWorthiness} · AI티 ${panel.aiSmell}`;
+    const boardLine = board
+      ? `🎓 전문가 위원회: ${board.summaryLine} · ${board.passed ? '전원 통과' : `보완(${board.vetoCount}건)`}`
+      : `👥 패널: 깊이 ${panel.depth} · 자연스러움 ${panel.natural} · 공유성 ${panel.shareWorthiness} · AI티 ${panel.aiSmell}`;
+    const expertNotes = board
+      ? [board.experts?.psych?.comment, board.experts?.seo?.comment].filter(Boolean).join(' / ')
+      : panel.verdictReason;
     const qualitySummary = check.ok
-      ? `✅ 품질 게이트 통과 (${check.charCount.toLocaleString()}자 · H2 ${check.h2Count}개 · 비교표 · 유효 브릿지 ${check.bridgeLinks.length}개)`
+      ? `✅ 품질 게이트 통과 (${check.charCount.toLocaleString()}자 · H2 ${check.h2Count}개 · 비교표 · FAQ · 유효 브릿지 ${check.bridgeLinks.length}개)`
       : `⛔ 품질 게이트 미달 — 발행 차단됨:\n  • ${check.issues.join('\n  • ')}`;
 
     const cardText = [
-      `📝 [Content × Viral 신규 칼럼 승인 대기]`,
+      `📝 [Content Team v4 신규 칼럼 승인 대기]`,
       ``,
       `📌 제목: ${aiData.title}`,
-      `📂 카테고리: ${aiData.category || '심층분석'} | 🤖 모델: ${modelsUsed.writer || '-'}`,
+      `📂 카테고리: ${aiData.category || '심층분석'} | 🤖 모델: ${modelsUsed.writer || '-'} + ${modelsUsed.editor || '-'}`,
       `🏷️ 태그: ${(aiData.tags || []).map((t) => `#${t}`).join(' ')}`,
       `📊 검수: ${qualitySummary}`,
-      `👥 5인 패널: ${panelLine}`,
-      panel.verdictReason ? `💬 총평: ${panel.verdictReason}` : '',
+      boardLine,
+      expertNotes ? `💬 위원회 코멘트: ${expertNotes}` : '',
       strategy?.viralShareTrigger ? `🚀 공유 트리거: ${strategy.viralShareTrigger}` : '',
       ``,
       `💡 요약:`,
@@ -372,13 +300,13 @@ export async function generateRefreshBlogDraft(bot, openai, chatId, targetId = n
 
     await bot.sendMessage(
       chatId,
-      `♻️ [기존 칼럼 리프레시 v3 작성 중] #${targetPost.id} (${beforeScore.grade}등급 · ${beforeScore.score}점)\n\n` +
+      `♻️ [기존 칼럼 리프레시 v4 작성 중] #${targetPost.id} (${beforeScore.grade}등급 · ${beforeScore.score}점)\n\n` +
         `📌 대상: ${targetPost.title}\n` +
         `⚠️ 기존 이슈: ${beforeScore.issues.join(', ') || '품질 상향'}\n` +
         `🔗 연결 대상: ${topicItem.bridgeLinks.map((l) => l.href).join(', ')}`
     );
 
-    const { aiData, check, panel, modelsUsed, strategy } = await runContentTeam(openai, {
+    const { aiData, check, panel, board, modelsUsed, strategy } = await runContentTeam(openai, {
       mode: 'refresh',
       topicItem,
       targetPost,
@@ -405,12 +333,16 @@ export async function generateRefreshBlogDraft(bot, openai, chatId, targetId = n
       .map((h, i) => `  ${i + 1}. ${h}`)
       .join('\n');
 
+    const refreshBoardLine = board
+      ? `🎓 전문가 위원회: ${board.summaryLine} · ${board.passed ? '전원 통과' : `보완(${board.vetoCount}건)`}`
+      : `👥 패널: 깊이 ${panel.depth} · 자연스러움 ${panel.natural} · 공유성 ${panel.shareWorthiness} · AI티 ${panel.aiSmell}`;
+
     const cardText = [
-      `♻️ [기존 칼럼 #${targetPost.id} 리프레시 승인 대기]`,
+      `♻️ [기존 칼럼 #${targetPost.id} v4 리프레시 승인 대기]`,
       ``,
       `• 기존: ${beforeScore.grade}등급(${beforeScore.score}점 · ${beforeScore.charCount}자) → 신규: ${check.charCount.toLocaleString()}자 · H2 ${check.h2Count}개 · 브릿지 ${check.bridgeLinks.length}개`,
       `📌 새 제목: ${aiData.title}`,
-      `👥 5인 패널: 깊이 ${panel.depth} · 자연스러움 ${panel.natural} · 공유성 ${panel.shareWorthiness} · AI티 ${panel.aiSmell}`,
+      refreshBoardLine,
       panel.verdictReason ? `💬 총평: ${panel.verdictReason}` : '',
       strategy?.viralShareTrigger ? `🚀 공유 트리거: ${strategy.viralShareTrigger}` : '',
       ``,

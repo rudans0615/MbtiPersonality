@@ -24,6 +24,30 @@ function parseDateToISO(dateStr: string | null | undefined): string {
   return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
 }
 
+function extractFaqItems(html: string): Array<{ question: string; answer: string }> {
+  const matches = Array.from(
+    String(html || '').matchAll(
+      /<h3\b[^>]*>\s*((?:Q\.\s*)?[^<]{6,140})\s*<\/h3>\s*<p\b[^>]*>([\s\S]*?)<\/p>/gi
+    )
+  );
+  const items: Array<{ question: string; answer: string }> = [];
+  for (const m of matches) {
+    const rawQ = m[1].replace(/<[^>]*>/g, '').trim();
+    const isFaqStyle = /^Q\./i.test(rawQ) || rawQ.endsWith('?');
+    if (!isFaqStyle) continue;
+    const question = rawQ.replace(/^Q\.\s*/i, '').trim();
+    const answer = m[2]
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (question.length >= 6 && answer.length >= 20) {
+      items.push({ question, answer });
+    }
+    if (items.length >= 5) break;
+  }
+  return items;
+}
+
 export async function generateStaticParams() {
   try {
     const posts = await getBlogPostSummaries();
@@ -173,12 +197,35 @@ export default async function BlogPostPage({
     inLanguage: 'ko',
   };
 
+  const faqItems = extractFaqItems(post.content || '');
+  const jsonLdFaq =
+    faqItems.length >= 2
+      ? {
+          '@context': 'https://schema.org',
+          '@type': 'FAQPage',
+          mainEntity: faqItems.map((item) => ({
+            '@type': 'Question',
+            name: item.question,
+            acceptedAnswer: {
+              '@type': 'Answer',
+              text: item.answer,
+            },
+          })),
+        }
+      : null;
+
   return (
     <div className="min-h-screen bg-neutral-50 font-sans pt-24 pb-16">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLdArticle) }}
       />
+      {jsonLdFaq && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLdFaq) }}
+        />
+      )}
 
       {/* Back Button */}
       <div className="max-w-3xl mx-auto px-6 mb-8">

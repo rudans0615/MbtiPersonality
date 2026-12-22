@@ -542,7 +542,10 @@ const BLOCKED_BLOG_REGEX =
 const ALIEN_SCRIPT_REGEX = /[\u0400-\u04FF\u0600-\u06FF\u0900-\u0E7F]/;
 
 const AI_SLOP_REGEX =
-  /(그들은\s|그녀는\s|이\s*글에서는|알아보겠습니다|살펴보겠습니다|큰\s*도움이\s*됩니다)/;
+  /(그들은\s|그녀는\s|이\s*글에서는|알아보겠습니다|살펴보겠습니다|살펴볼게요|알아볼게요|큰\s*도움이\s*됩니다|꿀팁입니다|꿀팁이에요|(?:지연|성우|민지|준호|수진)(?:이|이는|가|는)\s)/;
+
+export const PSEUDOSCIENCE_REGEX =
+  /(?:테스토스테론|에스트로겐|도파민|세로토닌)[^.<]{0,36}(?:주기능|부기능|열등기능|\bTe\b|\bTi\b|\bFe\b|\bFi\b|\bNe\b|\bNi\b|\bSe\b|\bSi\b)/i;
 
 /**
  * 칼럼 본문 HTML 정제:
@@ -670,6 +673,10 @@ export function validateBlogDraft(
     issues.push('AI 환각 외계어 문자 감지');
   }
 
+  if (PSEUDOSCIENCE_REGEX.test(plain)) {
+    issues.push('유사과학 표현 감지 (호르몬-MBTI 인지기능 혼동)');
+  }
+
   if (/60문항/.test(plain) || /60문항/.test(title)) {
     issues.push('구버전 "60문항" 표기 감지 ("64문항"으로 수정 필요)');
   }
@@ -699,6 +706,7 @@ export function scoreExistingBlogPost(post, validInternalPaths = null) {
   const h2Count = (html.match(/<h2\b/gi) || []).length;
   const hasTable = /<table\b/i.test(html);
   const hasList = /<ul\b|<ol\b/i.test(html);
+  const hasFaq = /<h3\b[^>]*>\s*Q\./i.test(html);
   const bridgeLinks = extractBridgeLinks(html);
   const issues = [];
   let score = 0;
@@ -748,6 +756,10 @@ export function scoreExistingBlogPost(post, validInternalPaths = null) {
     cleanPts -= 7;
     issues.push(`AI체/번역투 감지 ("${slopMatch[0].trim()}")`);
   }
+  if (PSEUDOSCIENCE_REGEX.test(plain)) {
+    cleanPts -= 10;
+    issues.push('유사과학 표현 감지 (호르몬-MBTI 인지기능 혼동)');
+  }
   if (validInternalPaths instanceof Set && validInternalPaths.size > 0) {
     const dead = extractInternalLinks(html).filter((href) => {
       const lower = href.toLowerCase();
@@ -771,6 +783,7 @@ export function scoreExistingBlogPost(post, validInternalPaths = null) {
     charCount,
     h2Count,
     hasTable,
+    hasFaq,
     bridgeLinks,
     issues,
   };

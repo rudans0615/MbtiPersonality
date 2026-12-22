@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { zodResponseFormat } from 'openai/helpers/zod';
 import { assertSafeTopic } from './validateTestData.js';
 import { parseStructured } from './llmClient.js';
+import { reviewTestByExperts } from './expertReviewBoard.js';
 import {
   saveTestDraft,
   publishTestDraft,
@@ -171,7 +172,7 @@ ${existingSummary || '(없음)'}`,
   return refined;
 }
 
-function formatApprovalPreview(draftId, saved, aiData) {
+function formatApprovalPreview(draftId, saved, aiData, expertReview = null) {
   const { payload, auditReport } = saved;
   const resultsList = payload.results
     .map((r) => `  • ${r.emoji} ${r.title} (${r.code}) — ${r.subtitle}`)
@@ -203,6 +204,12 @@ function formatApprovalPreview(draftId, saved, aiData) {
     `• 페르소나 도달률: ${auditReport.personaReachable}/${payload.results.length} (100%)\n` +
     `• Monte Carlo(4,000회): ${mcText}\n` +
     `• 정책·외계어 필터: 이상 없음 | 초안 DB 저장 완료(비공개)\n` +
+    (expertReview
+      ? `\n🎓 전문가 상업성 검수:\n` +
+        `• 공유성 ${expertReview.shareability} | 문항 현실성 ${expertReview.questionRealism} | 쿠팡 수익성 ${expertReview.monetizationFit} | 안전성 ${expertReview.safetyOk ? '통과' : '주의'}\n` +
+        `• 총평: ${expertReview.verdict || '-'}\n` +
+        (expertReview.tip ? `• 팁: ${expertReview.tip}\n` : '')
+      : '') +
     `━━━━━━━━━━━━━━━\n` +
     `아래 버튼으로 라이브 발행 여부를 결정하세요. (초안 ID: ${draftId})`
   );
@@ -278,7 +285,12 @@ export async function generateViralTest(openai, bot, chatId, { topic, targetAudi
     };
     savePendingDrafts(pendingTestDrafts);
 
-    const previewText = formatApprovalPreview(draftId, saved, finalAiData);
+    const expertReview = await reviewTestByExperts(openai, finalAiData).catch((err) => {
+      console.warn('[TestGenerator] Expert review skipped:', err.message);
+      return null;
+    });
+
+    const previewText = formatApprovalPreview(draftId, saved, finalAiData, expertReview);
     await bot.sendMessage(chatId, previewText, {
       reply_markup: {
         inline_keyboard: [
