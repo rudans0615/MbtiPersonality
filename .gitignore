@@ -20,4 +20,5 @@ scripts/cms-bot/.pending-test-drafts.json
 scripts/cms-bot/.promo-ledger.json
 scripts/cms-bot/.used-bridge-topics.json
 scripts/cms-bot/.llm-usage-ledger.json
+scripts/cms-bot/.growth-playbook.json
 artifacts/

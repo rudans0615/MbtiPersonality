@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { generateJson } from './llmClient.js';
 import { reviewBlogByExperts } from './expertReviewBoard.js';
+import { formatPlaybookForContent } from './selfEvolver.js';
 import {
   isDuplicateAgainstExisting,
   sanitizeBlogHtml,
@@ -83,6 +84,7 @@ export async function runContentTeam(
   const modelsUsed = {};
   const allowedLinksHtml = formatAllowedLinks(topicItem?.bridgeLinks);
   const existingTitlesList = formatExistingTitles(existingPosts, excludePostId);
+  const playbookBlock = formatPlaybookForContent();
 
   // Stage 1: Joint Editorial & Viral Strategist (v4)
   const stratSystem = `너는 한국 2030 심리 매거진 편집장이자 SEO·바이럴 총괄 전략가야.
@@ -122,7 +124,8 @@ export async function runContentTeam(
     `[카테고리] ${topicItem.category || '심층분석'}\n` +
     `${targetPost ? `[기존 제목] ${targetPost.title}\n` : ''}` +
     `[필수 연결 링크]\n${allowedLinksHtml}\n\n` +
-    `[기존 발행 글 목록 (중복 회피)]\n${existingTitlesList}`;
+    `[기존 발행 글 목록 (중복 회피)]\n${existingTitlesList}` +
+    `${playbookBlock ? `\n\n${playbookBlock}` : ''}`;
 
   const stratRes = await generateJson(openai, {
     role: 'contentStrategist',
@@ -177,6 +180,7 @@ ${existingTitlesList}
     const writerUser =
       `[목표 주제] ${topicItem.keyword}\n` +
       `[편집·SEO·바이럴 전략 브리프]\n${JSON.stringify(strategy, null, 2)}` +
+      `${playbookBlock ? `\n\n${playbookBlock}` : ''}` +
       `${revisionFeedback ? `\n\n[이전 검수 실패 / 전문가 거부권 피드백 — 반드시 모두 해결해 전면 보완할 것]\n${revisionFeedback}` : ''}`;
 
     const wRes = await generateJson(openai, {

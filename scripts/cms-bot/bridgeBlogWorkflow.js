@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createClient } from '@supabase/supabase-js';
 import { injectBlogPost } from './blogAgent.js';
 import { runContentTeam, updateExistingBlogPost } from './contentTeam.js';
+import { getPlaybookPriorityTopic } from './selfEvolver.js';
 import {
   pickBestTopicByGA4,
   getRemainingBridgeTopics,
@@ -157,16 +158,22 @@ export async function generateBridgeBlogDraft(bot, openai, chatId, manualTopic =
         }
         topicItem = buildManualTopicItem(manualTopic, activeTests);
       } else {
-        const ga4Data = await fetchGA4Summary(14).catch(() => null);
-        const picked = pickBestTopicByGA4(existingPosts, usedSlugs, ga4Data?.topPages || []);
-        topicItem = picked.topic;
-        ga4MatchedPage = picked.matchedPage;
-        if (!topicItem) {
-          await bot.sendMessage(
-            chatId,
-            `✅ 준비된 36개 브릿지 칼럼 큐가 모두 발행되었습니다! /newblog [새 주제]로 직접 요청하거나 큐를 추가해 주세요.`
-          );
-          return;
+        const pbTopic = getPlaybookPriorityTopic(existingPosts, usedSlugs, validPaths);
+        if (pbTopic) {
+          topicItem = pbTopic;
+          ga4MatchedPage = '자가 진화 플레이북 우선 주제';
+        } else {
+          const ga4Data = await fetchGA4Summary(14).catch(() => null);
+          const picked = pickBestTopicByGA4(existingPosts, usedSlugs, ga4Data?.topPages || []);
+          topicItem = picked.topic;
+          ga4MatchedPage = picked.matchedPage;
+          if (!topicItem) {
+            await bot.sendMessage(
+              chatId,
+              `✅ 준비된 36개 브릿지 칼럼 큐가 모두 발행되었습니다! /newblog [새 주제]로 직접 요청하거나 큐를 추가해 주세요.`
+            );
+            return;
+          }
         }
       }
     }

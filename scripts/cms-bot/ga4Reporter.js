@@ -347,6 +347,82 @@ export async function fetchShareReferralPerformance(days = 30) {
   }
 }
 
+export async function fetchBlogPagePerformance(days = 28) {
+  try {
+    const propertyId = process.env.GA4_PROPERTY_ID || DEFAULT_PROPERTY_ID;
+    const accessToken = await getAccessToken();
+    const res = await runGA4Report(propertyId, accessToken, {
+      dateRanges: [{ startDate: `${days}daysAgo`, endDate: 'today' }],
+      dimensions: [{ name: 'pagePath' }],
+      metrics: [
+        { name: 'screenPageViews' },
+        { name: 'activeUsers' },
+        { name: 'averageSessionDuration' },
+      ],
+      dimensionFilter: {
+        filter: {
+          fieldName: 'pagePath',
+          stringFilter: { matchType: 'BEGINS_WITH', value: '/blog/' },
+        },
+      },
+      orderBys: [{ metric: { metricName: 'screenPageViews' }, desc: true }],
+      limit: 25,
+    });
+    return (res.rows || []).map((r) => ({
+      path: r.dimensionValues?.[0]?.value || '/blog',
+      views: Number(r.metricValues?.[0]?.value || 0),
+      users: Number(r.metricValues?.[1]?.value || 0),
+      avgDurationSec: Math.round(Number(r.metricValues?.[2]?.value || 0)),
+    }));
+  } catch (err) {
+    console.warn('[ga4Reporter] fetchBlogPagePerformance failed:', err.message);
+    return [];
+  }
+}
+
+export async function fetchAllChannelUtmPerformance(days = 30) {
+  try {
+    const propertyId = process.env.GA4_PROPERTY_ID || DEFAULT_PROPERTY_ID;
+    const accessToken = await getAccessToken();
+    const res = await runGA4Report(propertyId, accessToken, {
+      dateRanges: [{ startDate: `${days}daysAgo`, endDate: 'today' }],
+      dimensions: [
+        { name: 'sessionSource' },
+        { name: 'sessionMedium' },
+        { name: 'sessionCampaignName' },
+        { name: 'sessionManualAdContent' },
+      ],
+      metrics: [
+        { name: 'sessions' },
+        { name: 'activeUsers' },
+        { name: 'engagedSessions' },
+      ],
+      dimensionFilter: {
+        filter: {
+          fieldName: 'sessionSource',
+          inListFilter: {
+            values: ['threads', 'kakaotalk', 'community', 'instagram', 'twitter', 'naver'],
+          },
+        },
+      },
+      orderBys: [{ metric: { metricName: 'sessions' }, desc: true }],
+      limit: 100,
+    });
+    return (res.rows || []).map((r) => ({
+      source: r.dimensionValues?.[0]?.value || '(not set)',
+      medium: r.dimensionValues?.[1]?.value || '(not set)',
+      campaign: r.dimensionValues?.[2]?.value || '(not set)',
+      variant: r.dimensionValues?.[3]?.value || '(not set)',
+      sessions: Number(r.metricValues?.[0]?.value || 0),
+      users: Number(r.metricValues?.[1]?.value || 0),
+      engagedSessions: Number(r.metricValues?.[2]?.value || 0),
+    }));
+  } catch (err) {
+    console.warn('[ga4Reporter] fetchAllChannelUtmPerformance failed:', err.message);
+    return [];
+  }
+}
+
 export async function sendGA4Report(bot, openai, chatId, days = 7) {
   try {
     await bot.sendMessage(chatId, `📊 최근 ${days}일 GA4 성과 데이터를 집계 중입니다...`);

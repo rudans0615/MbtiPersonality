@@ -38,6 +38,15 @@ import {
   formatCostReport,
 } from './costGuard.js';
 import { installCrashHandlers, formatOpsStatusReport } from './opsStatus.js';
+import {
+  sendEvolutionCycle,
+  loadPlaybook,
+  rollbackPlaybook,
+  formatPlaybookReport,
+  handleEvolutionCallback,
+  scheduleWeeklySelfEvolution,
+  getPlaybookTestIdeas,
+} from './selfEvolver.js';
 
 dotenv.config();
 
@@ -92,6 +101,8 @@ bot.setMyCommands([
   { command: 'budget', description: 'AI 월 예산 한도 조회 또는 변경 (예: /budget 10)' },
   { command: 'status', description: '사이트 업타임·DB·서버·봇·예산 통합 상태 점검' },
   { command: 'kpi', description: '월 100만 원 목표 대비 트래픽·전환·실행률 CEO 대시보드' },
+  { command: 'evolve', description: '실측 GA4·성과 기반 자가 진화 실행 (플레이북 자동 업데이트)' },
+  { command: 'playbook', description: '현재 자가 진화 플레이북 조회 (롤백: /playbook rollback)' },
 ]);
 
 if (process.env.BOT_NOTIFY_STARTUP === 'true' && ADMIN_CHAT_ID) {
@@ -149,7 +160,13 @@ bot.onText(/\/(suggest|추천|idea)/, async (msg) => {
 
 [기존 테스트 목록]
 ${existingList || '(없음)'}`,
-      user: '지금 SNS 공유와 검색 유입이 모두 잘 나올 신규 심리테스트 기획안 3개를 추천해줘.',
+      user: (() => {
+        const pbIdeas = getPlaybookTestIdeas();
+        const hint = pbIdeas.length
+          ? `\n\n[자가 진화 플레이북 추천 방향 — 참고만 하되 중복 금지]\n- ${pbIdeas.join('\n- ')}`
+          : '';
+        return `지금 SNS 공유와 검색 유입이 모두 잘 나올 신규 심리테스트 기획안 3개를 추천해줘.${hint}`;
+      })(),
       responseFormat: zodResponseFormat(SuggestionSchema, 'suggestion_response'),
     });
     let replyMessage = `🔥 [신규 테스트 추천 3선 — 중복 회피]\n\n`;
@@ -222,6 +239,7 @@ bot.on('callback_query', async (query) => {
   }
 
   const data = query.data || '';
+  if (await handleEvolutionCallback(bot, openai, query, generateBridgeBlogDraft)) return;
   if (await handleGrowthCallback(bot, query, openai)) return;
   if (await handleTestDraftCallback(bot, openai, query, generateBridgeBlogDraft)) return;
   if (await handleBridgeBlogCallback(bot, openai, query)) return;
@@ -455,6 +473,31 @@ bot.onText(/\/kpi\b/, async (msg) => {
   await sendRevenueKpiDashboard(bot, openai, msg.chat.id);
 });
 
+// /evolve 명령어 핸들러 (실측 데이터 기반 자가 진화 사이클 수동 실행)
+bot.onText(/\/evolve\b/, async (msg) => {
+  if (!isAuthorized(msg.chat.id)) return;
+  await sendEvolutionCycle(bot, openai, msg.chat.id, { trigger: 'manual' });
+});
+
+// /playbook 명령어 핸들러 (현재 자가 진화 플레이북 조회 / 이전 버전 롤백)
+bot.onText(/\/playbook(?:\s+(\S+))?/, async (msg, match) => {
+  const chatId = msg.chat.id;
+  if (!isAuthorized(chatId)) return;
+  const sub = (match[1] || '').trim().toLowerCase();
+  try {
+    if (sub === 'rollback') {
+      const restored = rollbackPlaybook();
+      await bot.sendMessage(chatId, formatPlaybookReport(restored, { titlePrefix: '⏪ [플레이북 롤백 완료]' }));
+      return;
+    }
+    const current = loadPlaybook();
+    await bot.sendMessage(chatId, formatPlaybookReport(current));
+  } catch (err) {
+    await bot.sendMessage(chatId, `⚠️ 플레이북 처리 실패: ${err.message}`);
+  }
+});
+
 scheduleTwiceWeeklyBridgeBlog(bot, openai);
 scheduleWeeklyGA4Report(bot, openai);
 scheduleThreadsPromo(bot, openai);
+scheduleWeeklySelfEvolution(bot, openai);

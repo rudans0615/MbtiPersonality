@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { generateJson } from './llmClient.js';
 import { reviewViralByExperts } from './expertReviewBoard.js';
+import { formatPlaybookForViral, getPlaybookPriorityTargets } from './selfEvolver.js';
 import {
   fetchGA4Summary,
   fetchPromoPageContext,
@@ -157,7 +158,8 @@ async function pickTargetPath(ledger) {
 
   const merged = [];
   const seen = new Set();
-  for (const p of [...ga4Candidates, ...FIXED_TEST_POOL]) {
+  const pbTargets = getPlaybookPriorityTargets();
+  for (const p of [...pbTargets, ...ga4Candidates, ...FIXED_TEST_POOL]) {
     if (!seen.has(p) && !recentPaths.has(p)) {
       seen.add(p);
       merged.push(p);
@@ -370,7 +372,8 @@ export async function runGrowthTeam(openai, targetPath = null, { persist = true 
   ]);
 
   const learning = buildLearning(ledger, utmPerf);
-  const learningBlock = formatLearningBlock(learning);
+  const playbookBlock = formatPlaybookForViral();
+  const learningBlock = [formatLearningBlock(learning), playbookBlock].filter(Boolean).join('\n\n');
 
   const usage = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0, reasoning_tokens: 0 };
   const modelsUsed = {};
