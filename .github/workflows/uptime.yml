@@ -1,0 +1,82 @@
+name: Uptime Monitor
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  uptime-check:
+    name: External Uptime Check (mbtifinder.com)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe /api/health and /
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          ADMIN_CHAT_ID: ${{ secrets.ADMIN_CHAT_ID }}
+        run: |
+          node --input-type=module << 'EOF'
+          const checks = [
+            { name: 'health', url: 'https://mbtifinder.com/api/health', expectJsonOk: true },
+            { name: 'home', url: 'https://mbtifinder.com/', expectJsonOk: false },
+          ];
+
+          async function probe({ name, url, expectJsonOk }) {
+            let lastErr = '';
+            for (let attempt = 1; attempt <= 2; attempt++) {
+              const started = Date.now();
+              try {
+                const res = await fetch(url, {
+                  signal: AbortSignal.timeout(12000),
+                  headers: { 'User-Agent': 'mbtifinder-gh-uptime/1.0' },
+                });
+                const ms = Date.now() - started;
+                if (res.status !== 200) {
+                  lastErr = `HTTP ${res.status} (${ms}ms)`;
+                } else if (expectJsonOk) {
+                  const data = await res.json().catch(() => null);
+                  if (data && data.ok === true) {
+                    console.log(`OK ${name}: 200 ${ms}ms db=${data.db} activeTests=${data.activeTests}`);
+                    return { ok: true };
+                  }
+                  lastErr = `JSON ok!=true (db=${data?.db || 'invalid'}, ${ms}ms)`;
+                } else {
+                  console.log(`OK ${name}: 200 ${ms}ms`);
+                  return { ok: true };
+                }
+              } catch (err) {
+                lastErr = err instanceof Error ? err.message : 'fetch_error';
+              }
+              if (attempt < 2) await new Promise((r) => setTimeout(r, 5000));
+            }
+            console.error(`FAIL ${name}: ${lastErr}`);
+            return { ok: false, name, url, error: lastErr };
+          }
+
+          const results = [];
+          for (const c of checks) results.push(await probe(c));
+          const failed = results.filter((r) => !r.ok);
+
+          if (failed.length > 0) {
+            const token = process.env.TELEGRAM_BOT_TOKEN;
+            const chatId = process.env.ADMIN_CHAT_ID;
+            if (token && chatId) {
+              const text = [
+                '🚨 [외부 업타임 감지] mbtifinder.com 응답 이상',
+                '',
+                ...failed.map((f) => `• ${f.name} (${f.url}): ${f.error}`),
+                '',
+                `🕒 ${new Date().toISOString()}`,
+              ].join('\n');
+              await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ chat_id: chatId, text, disable_web_page_preview: true }),
+              }).catch(() => {});
+            }
+            process.exit(1);
+          }
+          EOF

@@ -36,6 +36,7 @@ import {
   probeGeminiHealth,
   formatCostReport,
 } from './costGuard.js';
+import { installCrashHandlers, formatOpsStatusReport } from './opsStatus.js';
 
 dotenv.config();
 
@@ -68,6 +69,8 @@ registerBudgetNotifier(async (alertText) => {
   });
 });
 
+installCrashHandlers(bot, ADMIN_CHAT_ID);
+
 console.log('🤖 Antigravity CMS Bot v2 is running...');
 
 // 텔레그램 명령어 자동완성(/) 메뉴 등록
@@ -86,6 +89,7 @@ bot.setMyCommands([
   { command: 'market', description: '마케팅 에이전시 파이프라인 가동 (예: /market hogu)' },
   { command: 'cost', description: '이번 달 AI 토큰·비용 현황 및 Gemini 키 상태 확인' },
   { command: 'budget', description: 'AI 월 예산 한도 조회 또는 변경 (예: /budget 10)' },
+  { command: 'status', description: '사이트 업타임·DB·서버·봇·예산 통합 상태 점검' },
 ]);
 
 if (process.env.BOT_NOTIFY_STARTUP === 'true' && ADMIN_CHAT_ID) {
@@ -427,6 +431,19 @@ bot.onText(/\/(cost|budget)(?:\s+(\S+))?/, async (msg, match) => {
     await bot.sendMessage(chatId, report);
   } catch (err) {
     await bot.sendMessage(chatId, `❌ 예산 처리 실패: ${err.message}`);
+  }
+});
+
+// /status 및 /health 명령어 핸들러 (웹·DB·오라클 서버·봇·예산 통합 점검)
+bot.onText(/\/(status|health)\b/, async (msg) => {
+  const chatId = msg.chat.id;
+  if (!isAuthorized(chatId)) return;
+  try {
+    await bot.sendMessage(chatId, '🩺 사이트·DB·서버 상태를 점검 중입니다...');
+    const report = await formatOpsStatusReport();
+    await bot.sendMessage(chatId, report);
+  } catch (err) {
+    await bot.sendMessage(chatId, `❌ 상태 점검 실패: ${err.message}`);
   }
 });
 
