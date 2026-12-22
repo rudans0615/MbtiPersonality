@@ -1,0 +1,42 @@
+title = "mbtifinder gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "supabase-service-role-jwt"
+description = "Supabase service_role JWT assignment"
+regex = '''SUPABASE_SERVICE_ROLE_KEY\s*[:=]\s*["']?eyJ[0-9A-Za-z_-]+\.[0-9A-Za-z_-]+\.[0-9A-Za-z_-]+["']?'''
+
+[[rules]]
+id = "postgres-uri-with-credentials"
+description = "Postgres connection URI containing username and password"
+regex = '''postgres(?:ql)?://[^\s"'`]+:[^\s"'`@]+@[^\s"'`]+'''
+
+[[rules]]
+id = "telegram-bot-token"
+description = "Telegram Bot API token"
+regex = '''\b[0-9]{8,10}:AA[0-9A-Za-z_-]{30,}\b'''
+
+[[rules]]
+id = "coupang-secret-assignment"
+description = "Coupang Partners API access/secret key assignment"
+regex = '''(?i)COUPANG_(?:ACCESS|SECRET)_KEY\s*[:=]\s*["']?[0-9a-f-]{16,}["']?'''
+
+[[rules]]
+id = "kakao-js-key-hardcoded"
+description = "Hardcoded Kakao JavaScript SDK key"
+regex = '''(?i)(?:KAKAO_JS_KEY|kakao\.init)\s*[:=(]\s*["'][0-9a-f]{32}["']'''
+
+[allowlist]
+description = "Ignore example templates, lockfiles, and historical public Kakao browser key commits (migrated to NEXT_PUBLIC_KAKAO_JS_KEY)"
+paths = [
+  '''\.env\.example$''',
+  '''scripts/cms-bot/\.env\.example$''',
+  '''package-lock\.json$''',
+  '''scripts/cms-bot/package-lock\.json$''',
+]
+commits = [
+  "11b7ed0cb58fb841793b7d2fab97afaee9234680",
+  "ec12a6596608a60948fd2efb9941e865a1828794",
+]

@@ -11,10 +11,11 @@ function generateCoupangAuth(method: string, uri: string, accessKey: string, sec
 
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
-  const keyword = searchParams.get('keyword');
+  const rawKeyword = searchParams.get('keyword') || '';
+  const keyword = rawKeyword.replace(/[\x00-\x1f\x7f]/g, '').trim();
 
-  if (!keyword) {
-    return NextResponse.json({ error: 'keyword is required' }, { status: 400 });
+  if (!keyword || keyword.length > 80) {
+    return NextResponse.json({ error: 'Invalid keyword' }, { status: 400 });
   }
 
   const accessKey = process.env.COUPANG_ACCESS_KEY;
@@ -26,21 +27,31 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const uri = `/v2/providers/affiliate_open_api/apis/openapi/v1/products/search?keyword=${encodeURIComponent(keyword)}&limit=4&subId=${trackingId}`;
+    const uri = `/v2/providers/affiliate_open_api/apis/openapi/v1/products/search?keyword=${encodeURIComponent(keyword)}&limit=4&subId=${encodeURIComponent(trackingId)}`;
     const authorization = generateCoupangAuth('GET', uri, accessKey, secretKey);
 
     const response = await fetch(`https://api-gateway.coupang.com${uri}`, {
       method: 'GET',
+      signal: AbortSignal.timeout(8000),
       headers: {
-        'Authorization': authorization,
-        'Content-Type': 'application/json'
-      }
+        Authorization: authorization,
+        'Content-Type': 'application/json',
+      },
     });
 
+    if (!response.ok) {
+      console.error('Coupang API upstream error:', response.status);
+      return NextResponse.json({ error: 'Affiliate lookup failed' }, { status: 502 });
+    }
+
     const data = await response.json();
-    return NextResponse.json(data);
-  } catch (error: any) {
-    console.error('Coupang API error:', error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json(data, {
+      headers: {
+        'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400',
+      },
+    });
+  } catch (error) {
+    console.error('Coupang API error:', error instanceof Error ? error.message : 'unknown');
+    return NextResponse.json({ error: 'Affiliate lookup failed' }, { status: 502 });
   }
 }

@@ -12,6 +12,7 @@ import {
   getMbtiCharacterSrc,
   getMbtiGroupTheme,
 } from '@/lib/customTests/mbtiViralMeta';
+import { sanitizeBlogHtmlForRender } from '@/lib/sanitizeHtml';
 
 export const revalidate = 3600;
 
@@ -227,7 +228,7 @@ export default async function BlogPostPage({
 
       {/* Article Content */}
       <article className="max-w-3xl mx-auto px-6 prose prose-lg prose-neutral prose-headings:font-bold prose-headings:text-neutral-800 prose-a:text-pink-600 prose-p:leading-relaxed prose-li:marker:text-pink-400">
-        <div dangerouslySetInnerHTML={{ __html: post.content }} />
+        <div dangerouslySetInnerHTML={{ __html: sanitizeBlogHtmlForRender(post.content) }} />
       </article>
 
       {/* Tags */}
